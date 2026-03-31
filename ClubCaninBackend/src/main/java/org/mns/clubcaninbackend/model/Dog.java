@@ -30,10 +30,10 @@ public class Dog {
     @Column(nullable = false, length = 50)
     protected String name;
 
-    @NotBlank
-    @Size(min = 2, max = 10)
+    @NotNull
     @Column(nullable = false, length = 10)
-    protected String sex;
+    @Enumerated(EnumType.STRING)
+    protected Sex sex;
 
     @NotNull
     @Past
