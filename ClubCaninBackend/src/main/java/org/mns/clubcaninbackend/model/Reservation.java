@@ -22,6 +22,7 @@ public class Reservation {
     @Embeddable
     @AllArgsConstructor
     @NoArgsConstructor
+    @EqualsAndHashCode
     public static class Key implements Serializable {
         @Column(name = "course_id")
         Integer courseId;
