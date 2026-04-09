@@ -1,6 +1,7 @@
 package org.mns.clubcaninbackend.model;
 
 
+import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -11,6 +12,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.mns.clubcaninbackend.view.AppUserView;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -29,26 +31,31 @@ public class AppUser {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonView(AppUserView.class)
     protected Integer id;
 
     @NotBlank(groups = {OnCreate.class, OnUpdate.class})
     @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "first_name", nullable = false, length = 50)
+    @JsonView(AppUserView.class)
     protected String firstName;
 
     @NotBlank(groups = {OnCreate.class, OnUpdate.class})
     @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "last_name", nullable = false, length = 50)
+    @JsonView(AppUserView.class)
     protected String lastName;
 
     @NotBlank(groups = {OnCreate.class})
     @Email(groups = {OnCreate.class})
     @Size(max = 255, groups = {OnCreate.class})
     @Column(nullable = false, unique = true, length = 255)
+    @JsonView(AppUserView.class)
     protected String email;
 
     @Size(max = 20, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "phone_number", length = 20)
+    @JsonView(AppUserView.class)
     protected String phoneNumber;
 
     @NotBlank(groups = {OnCreate.class})
@@ -58,14 +65,17 @@ public class AppUser {
 
     @Size(max = 100, groups = {OnCreate.class, OnUpdate.class})
     @Column(length = 100)
+    @JsonView(AppUserView.class)
     protected String photo;
 
     @NotNull(groups = {OnCreate.class})
     @PastOrPresent(groups = {OnCreate.class})
     @Column(name = "registration_date", nullable = false)
+    @JsonView(AppUserView.class)
     protected LocalDate registrationDate;
 
     @OneToMany(mappedBy = "user")
+    @JsonView(AppUserView.Detail.class)
     protected List<Dog> dogs = new ArrayList<>();
 
     @OneToMany(mappedBy = "sender")
