@@ -31,37 +31,37 @@ public class AppUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     protected Integer id;
 
-    @NotBlank
-    @Size(min = 2, max = 50)
+    @NotBlank(groups = {OnCreate.class, OnUpdate.class})
+    @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "first_name", nullable = false, length = 50)
     protected String firstName;
 
-    @NotBlank
-    @Size(min = 2, max = 50)
+    @NotBlank(groups = {OnCreate.class, OnUpdate.class})
+    @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "last_name", nullable = false, length = 50)
     protected String lastName;
 
-    @NotBlank
-    @Email
-    @Size(max = 255)
+    @NotBlank(groups = {OnCreate.class})
+    @Email(groups = {OnCreate.class})
+    @Size(max = 255, groups = {OnCreate.class})
     @Column(nullable = false, unique = true, length = 255)
     protected String email;
 
-    @Size(max = 20)
+    @Size(max = 20, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "phone_number", length = 20)
     protected String phoneNumber;
 
-    @NotBlank
-    @Size(min = 8)
+    @NotBlank(groups = {OnCreate.class})
+    @Size(min = 8, groups = {OnCreate.class})
     @Column(nullable = false, length = 255)
     protected String password;
 
-    @Size(max = 100)
+    @Size(max = 100, groups = {OnCreate.class, OnUpdate.class})
     @Column(length = 100)
     protected String photo;
 
-    @NotNull
-    @PastOrPresent
+    @NotNull(groups = {OnCreate.class})
+    @PastOrPresent(groups = {OnCreate.class})
     @Column(name = "registration_date", nullable = false)
     protected LocalDate registrationDate;
 
