@@ -1,10 +1,7 @@
 package org.mns.clubcaninbackend.model;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import com.fasterxml.jackson.annotation.JsonView;
+import jakarta.persistence.*;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.mns.clubcaninbackend.view.CourseTypeView;
 
 @Getter
 @Setter
@@ -23,24 +21,29 @@ public class CourseType {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonView(CourseTypeView.class)
     protected Integer id;
 
     @NotBlank
+    @JsonView(CourseTypeView.class)
     @Size(min = 2, max = 100)
     @Column(nullable = false, length = 100)
     protected String name;
 
     @Size(max = 500)
     @Column(length = 500)
+    @JsonView(CourseTypeView.Detail.class)
     protected String description;
 
     @NotNull
     @Min(0)
     @Column(name = "age_min", nullable = false)
+    @JsonView(CourseTypeView.class)
     protected Integer ageMin;
 
     @NotNull
     @Min(0)
     @Column(name = "age_max", nullable = false)
+    @JsonView(CourseTypeView.class)
     protected Integer ageMax;
 }
