@@ -1,5 +1,6 @@
 package org.mns.clubcaninbackend.model;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,6 +12,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.mns.clubcaninbackend.view.BreedView;
 
 @Getter
 @Setter
@@ -21,10 +23,12 @@ public class Breed {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonView(BreedView.class)
     protected Integer id;
 
     @NotBlank
     @Size(min = 2, max = 50)
     @Column(nullable = false, length = 50)
+    @JsonView(BreedView.class)
     protected String name;
 }
