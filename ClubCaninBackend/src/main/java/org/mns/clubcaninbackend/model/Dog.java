@@ -1,5 +1,6 @@
 package org.mns.clubcaninbackend.model;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -9,6 +10,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.mns.clubcaninbackend.view.AppUserView;
+import org.mns.clubcaninbackend.view.DogView;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -21,44 +24,56 @@ import java.util.List;
 @Entity
 public class Dog {
 
+    public interface OnUpdate {};
+    public interface OnCreate {};
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonView( {DogView.class, AppUserView.Detail.class})
     protected Integer id;
 
-    @NotBlank
-    @Size(min = 2, max = 50)
+    @NotBlank(groups = {OnCreate.class, OnUpdate.class})
+    @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(nullable = false, length = 50)
+    @JsonView( {DogView.class, AppUserView.Detail.class})
     protected String name;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class})
     @Column(nullable = false, length = 10)
     @Enumerated(EnumType.STRING)
+    @JsonView( {DogView.class, AppUserView.Detail.class})
     protected Sex sex;
 
-    @NotNull
-    @Past
+    @NotNull(groups = {OnCreate.class})
+    @Past(groups = {OnCreate.class})
     @Column(name = "date_of_birth", nullable = false)
+    @JsonView( {DogView.class, AppUserView.Detail.class})
     protected LocalDate dateOfBirth;
 
-    @Size(max = 500)
+    @Size(max = 500, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "medical_notes", length = 500)
+    @JsonView(DogView.Detail.class)
     protected String medicalNotes;
 
-    @Size(max = 255)
+    @Size(max = 255, groups = {OnCreate.class, OnUpdate.class})
     @Column(length = 255)
+    @JsonView({DogView.class, AppUserView.Detail.class})
     protected String photo;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
+    @JsonView(DogView.class)
     protected AppUser user;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "breed_id", nullable = false)
+    @JsonView( {DogView.class, AppUserView.Detail.class})
     protected Breed breed;
 
     @OneToMany(mappedBy = "dog")
+    @JsonView(DogView.Detail.class)
     protected List<Reservation> reservations = new ArrayList<>();
 
 }
