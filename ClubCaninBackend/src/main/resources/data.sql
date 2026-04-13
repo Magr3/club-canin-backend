@@ -83,3 +83,12 @@ INSERT INTO reservation (course_id, dog_id, reservation_status, made_at, comment
     (4, 4, 'CONFIRMED', '2026-04-13 09:00:00', NULL),
     (4, 9, 'CONFIRMED', '2026-04-13 10:00:00', NULL),
     (5, 6, 'CANCELLED', '2026-04-14 08:00:00', 'Annule pour raison medicale');
+
+-- Messages
+INSERT INTO message (content, is_read, sent_at, sender_id, receiver_id) VALUES
+    ('Bonjour, est-ce que le cours de socialisation est adapte pour un chiot de 6 mois?', true, '2026-04-08 10:00:00', 1, 9),
+    ('Oui bien sur, le cours est ouvert aux chiots des 3 mois.', true, '2026-04-08 10:30:00', 9, 1),
+    ('Merci beaucoup! Je vais inscrire Luna.', true, '2026-04-08 11:00:00', 1, 9),
+    ('Je dois annuler la reservation de Coco pour le dressage, elle est malade.', true, '2026-04-13 08:00:00', 5, 9),
+    ('Pas de probleme, bon retablissement a Coco!', false, '2026-04-13 09:00:00', 9, 5),
+    ('Bonjour coach, Rocky a un probleme aux articulations, faut-il adapter les exercices?', false, '2026-04-14 14:00:00', 4, 11);
