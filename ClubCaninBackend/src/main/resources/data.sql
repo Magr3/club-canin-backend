@@ -1,17 +1,41 @@
-INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date)
-VALUES
+-- 8 Members (id 1-8)
+INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date) VALUES
     ('Mario', 'Rossi', 'mario@test.it', '3331112222', 'password123', NULL, '2025-01-10'),
     ('Luca', 'Bianchi', 'luca@test.it', '3332223333', 'password123', NULL, '2025-02-15'),
     ('Anna', 'Verdi', 'anna@test.it', NULL, 'password123', NULL, '2025-03-20'),
     ('Giulia', 'Neri', 'giulia@test.it', '3334445555', 'password123', 'giulia.jpg', '2025-04-05'),
-    ('Paolo', 'Gialli', 'paolo@test.it', '3335556666', 'password123', NULL, '2025-05-12');
+    ('Paolo', 'Gialli', 'paolo@test.it', '3335556666', 'password123', NULL, '2025-05-12'),
+    ('Claire', 'Moreau', 'claire.moreau@test.fr', '0611223344', 'password123', NULL, '2025-06-01'),
+    ('Thomas', 'Leroy', 'thomas.leroy@test.fr', '0622334455', 'password123', NULL, '2025-07-10'),
+    ('Emma', 'Petit', 'emma.petit@test.fr', NULL, 'password123', NULL, '2025-08-20');
 
 INSERT INTO member (id, member_status) VALUES
     (1, 'ACTIVE'),
     (2, 'ACTIVE'),
     (3, 'ACTIVE'),
     (4, 'SUSPENDED'),
-    (5, 'ACTIVE');
+    (5, 'ACTIVE'),
+    (6, 'ACTIVE'),
+    (7, 'ACTIVE'),
+    (8, 'BANNED');
+
+-- 4 Coaches (id 9-12)
+INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date) VALUES
+    ('Sophie', 'Martin', 'sophie.martin@club.fr', '0612345678', 'password123', NULL, '2024-01-01'),
+    ('Jean', 'Dupont', 'jean.dupont@club.fr', '0698765432', 'password123', NULL, '2024-01-01'),
+    ('Marie', 'Bernard', 'marie.bernard@club.fr', '0633445566', 'password123', NULL, '2024-03-15'),
+    ('Pierre', 'Dubois', 'pierre.dubois@club.fr', '0644556677', 'password123', NULL, '2024-06-01');
+
+INSERT INTO coach (id) VALUES
+    (9),
+    (10),
+    (11),
+    (12);
+
+-- 2 Admins (id 13-14, plain AppUser)
+INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date) VALUES
+    ('Admin', 'Principal', 'admin@club.fr', '0600000001', 'password123', NULL, '2023-01-01'),
+    ('Admin', 'Adjoint', 'admin2@club.fr', '0600000002', 'password123', NULL, '2023-06-01');
 
 INSERT INTO breed (name) VALUES
     ('Labrador'),
@@ -20,21 +44,18 @@ INSERT INTO breed (name) VALUES
     ('Bulldog Francais'),
     ('Caniche');
 
+-- 10 Dogs
 INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, user_id, breed_id) VALUES
     ('Rex', 'MALE', '2022-03-15', NULL, NULL, 1, 2),
     ('Luna', 'FEMALE', '2023-06-20', 'Allergie au poulet', NULL, 1, 1),
     ('Max', 'MALE', '2021-11-05', NULL, NULL, 2, 3),
     ('Bella', 'FEMALE', '2024-01-10', NULL, NULL, 3, 4),
     ('Rocky', 'MALE', '2023-09-01', 'Probleme articulation', NULL, 4, 1),
-    ('Coco', 'FEMALE', '2022-07-25', NULL, NULL, 5, 5);
-
-INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date) VALUES
-    ('Sophie', 'Martin', 'sophie.martin@club.fr', '0612345678', 'password123', NULL, '2024-01-01'),
-    ('Jean', 'Dupont', 'jean.dupont@club.fr', '0698765432', 'password123', NULL, '2024-01-01');
-
-INSERT INTO coach (id) VALUES
-    (6),
-    (7);
+    ('Coco', 'FEMALE', '2022-07-25', NULL, NULL, 5, 5),
+    ('Nala', 'FEMALE', '2023-02-14', NULL, NULL, 6, 1),
+    ('Oscar', 'MALE', '2022-08-30', 'Regime special', NULL, 7, 3),
+    ('Daisy', 'FEMALE', '2024-03-18', NULL, NULL, 7, 5),
+    ('Bruno', 'MALE', '2021-12-01', NULL, NULL, 8, 2);
 
 INSERT INTO course_type (name, description, age_min, age_max) VALUES
     ('Socialisation', 'Apprendre a votre chien a interagir avec les autres chiens et les humains', 0, 2),
@@ -43,9 +64,9 @@ INSERT INTO course_type (name, description, age_min, age_max) VALUES
     ('Education Chiot', 'Programme adapte aux chiots pour les bases de l''education', 0, 1);
 
 INSERT INTO course (date, course_status, max_participants, start_time, end_time, coach_id, course_type_id) VALUES
-    ('2026-04-15', 'OPEN', 8, '09:00', '10:00', 6, 1),
-    ('2026-04-15', 'OPEN', 6, '10:30', '11:30', 7, 2),
-    ('2026-04-16', 'OPEN', 10, '14:00', '15:30', 6, 3),
-    ('2026-04-17', 'FULL', 4, '09:00', '10:00', 7, 4),
-    ('2026-04-18', 'OPEN', 8, '16:00', '17:00', 6, 2),
-    ('2026-04-20', 'CANCELLED', 6, '09:00', '10:30', 7, 1);
+    ('2026-04-15', 'OPEN', 8, '09:00', '10:00', 9, 1),
+    ('2026-04-15', 'OPEN', 6, '10:30', '11:30', 10, 2),
+    ('2026-04-16', 'OPEN', 10, '14:00', '15:30', 11, 3),
+    ('2026-04-17', 'FULL', 4, '09:00', '10:00', 12, 4),
+    ('2026-04-18', 'OPEN', 8, '16:00', '17:00', 9, 2),
+    ('2026-04-20', 'CANCELLED', 6, '09:00', '10:30', 10, 1);
