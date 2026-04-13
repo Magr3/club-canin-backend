@@ -20,3 +20,25 @@ INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, user_id, breed_
     ('Bella', 'FEMALE', '2024-01-10', NULL, NULL, 3, 4),
     ('Rocky', 'MALE', '2023-09-01', 'Probleme articulation', NULL, 4, 1),
     ('Coco', 'FEMALE', '2022-07-25', NULL, NULL, 5, 5);
+
+INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date) VALUES
+    ('Sophie', 'Martin', 'sophie.martin@club.fr', '0612345678', 'password123', NULL, '2024-01-01'),
+    ('Jean', 'Dupont', 'jean.dupont@club.fr', '0698765432', 'password123', NULL, '2024-01-01');
+
+INSERT INTO coach (id) VALUES
+    (6),
+    (7);
+
+INSERT INTO course_type (name, description, age_min, age_max) VALUES
+    ('Socialisation', 'Apprendre a votre chien a interagir avec les autres chiens et les humains', 0, 2),
+    ('Dressage', 'Cours de dressage et obeissance de base: assis, couche, rappel', 1, 10),
+    ('Parcours Sportifs', 'Parcours d''agility avec obstacles, tunnels et slaloms', 2, 8),
+    ('Education Chiot', 'Programme adapte aux chiots pour les bases de l''education', 0, 1);
+
+INSERT INTO course (date, course_status, max_participants, start_time, end_time, coach_id, course_type_id) VALUES
+    ('2026-04-15', 'OPEN', 8, '09:00', '10:00', 6, 1),
+    ('2026-04-15', 'OPEN', 6, '10:30', '11:30', 7, 2),
+    ('2026-04-16', 'OPEN', 10, '14:00', '15:30', 6, 3),
+    ('2026-04-17', 'FULL', 4, '09:00', '10:00', 7, 4),
+    ('2026-04-18', 'OPEN', 8, '16:00', '17:00', 6, 2),
+    ('2026-04-20', 'CANCELLED', 6, '09:00', '10:30', 7, 1);
