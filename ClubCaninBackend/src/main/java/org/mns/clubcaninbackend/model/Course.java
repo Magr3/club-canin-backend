@@ -63,7 +63,7 @@ public class Course {
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
     @JoinColumn(name = "coach_id", nullable = false)
-    @JsonView({CourseView.class, ReservationView.class})
+    @JsonView({CourseView.class, ReservationView.Detail.class})
     protected Coach coach;
 
     @NotNull(groups = {OnCreate.class})
