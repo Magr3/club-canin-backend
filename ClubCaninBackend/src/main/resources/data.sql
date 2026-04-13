@@ -6,6 +6,13 @@ VALUES
     ('Giulia', 'Neri', 'giulia@test.it', '3334445555', 'password123', 'giulia.jpg', '2025-04-05'),
     ('Paolo', 'Gialli', 'paolo@test.it', '3335556666', 'password123', NULL, '2025-05-12');
 
+INSERT INTO member (id, member_status) VALUES
+    (1, 'ACTIVE'),
+    (2, 'ACTIVE'),
+    (3, 'ACTIVE'),
+    (4, 'SUSPENDED'),
+    (5, 'ACTIVE');
+
 INSERT INTO breed (name) VALUES
     ('Labrador'),
     ('Berger Allemand'),
