@@ -9,7 +9,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -22,38 +21,41 @@ import java.util.List;
 @Entity
 public class Course {
 
+    public interface OnUpdate {};
+    public interface OnCreate {};
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     protected Integer id;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(nullable = false)
     protected LocalDate date;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "course_status", nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
     protected CourseStatus courseStatus;
 
-    @NotNull
-    @Min(1)
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
+    @Min(value = 1, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "max_participants", nullable = false)
     protected Integer maxParticipants;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "start_time", nullable = false)
     protected LocalTime startTime;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "end_time", nullable = false)
     protected LocalTime endTime;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
     @JoinColumn(name = "coach_id", nullable = false)
     protected Coach coach;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "course_type_id", nullable = false)
     protected CourseType courseType;
