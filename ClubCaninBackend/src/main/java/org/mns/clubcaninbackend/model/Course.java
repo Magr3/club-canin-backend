@@ -1,5 +1,6 @@
 package org.mns.clubcaninbackend.model;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -9,6 +10,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.mns.clubcaninbackend.view.CourseView;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -26,41 +29,50 @@ public class Course {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonView(CourseView.class)
     protected Integer id;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(nullable = false)
+    @JsonView(CourseView.class)
     protected LocalDate date;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "course_status", nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
+    @JsonView(CourseView.class)
     protected CourseStatus courseStatus;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Min(value = 1, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "max_participants", nullable = false)
+    @JsonView(CourseView.class)
     protected Integer maxParticipants;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "start_time", nullable = false)
+    @JsonView(CourseView.class)
     protected LocalTime startTime;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "end_time", nullable = false)
+    @JsonView(CourseView.class)
     protected LocalTime endTime;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
     @JoinColumn(name = "coach_id", nullable = false)
+    @JsonView(CourseView.class)
     protected Coach coach;
 
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "course_type_id", nullable = false)
+    @JsonView(CourseView.class)
     protected CourseType courseType;
 
     @OneToMany(mappedBy = "course")
+    @JsonView(CourseView.Detail.class)
     protected List<Reservation> reservations = new ArrayList<>();
 
 }
