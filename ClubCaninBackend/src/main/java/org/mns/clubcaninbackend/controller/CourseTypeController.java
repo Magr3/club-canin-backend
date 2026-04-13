@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,14 +44,14 @@ public class CourseTypeController {
 
     @PostMapping("/course-type")
     @JsonView(CourseTypeView.Detail.class)
-    public ResponseEntity<CourseType> createCourseType(@RequestBody CourseType courseTypeToInsert) {
+    public ResponseEntity<CourseType> createCourseType(@RequestBody @Valid CourseType courseTypeToInsert) {
         courseTypeToInsert.setId(null);
         courseTypeDao.save(courseTypeToInsert);
         return new ResponseEntity<>(courseTypeToInsert, HttpStatus.CREATED);
     }
 
     @DeleteMapping("/course-type/{id}")
-    public ResponseEntity<Void> deleteCourseTye(@PathVariable int id) {
+    public ResponseEntity<Void> deleteCourseType(@PathVariable int id) {
         Optional<CourseType> optionalCourseType = courseTypeDao.findById(id);
 
         if (optionalCourseType.isEmpty()) {
@@ -61,7 +62,7 @@ public class CourseTypeController {
     }
 
     @PutMapping("/course-type/{id}")
-    public ResponseEntity<Void> updateCourseType(@PathVariable int id, @RequestBody CourseType courseTypeToUpdate) {
+    public ResponseEntity<Void> updateCourseType(@PathVariable int id, @RequestBody @Valid CourseType courseTypeToUpdate) {
         Optional<CourseType> optionalCourseType = courseTypeDao.findById(id);
 
         if (optionalCourseType.isEmpty()) {

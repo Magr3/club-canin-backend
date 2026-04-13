@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,7 +43,7 @@ public class BreedController {
 
     @PostMapping("/breed")
     @JsonView(BreedView.class)
-    public ResponseEntity<Breed> createBreed(@RequestBody Breed breedToInsert) {
+    public ResponseEntity<Breed> createBreed(@RequestBody @Valid Breed breedToInsert) {
         breedToInsert.setId(null);
         breedDao.save(breedToInsert);
         return new ResponseEntity<>(breedToInsert, HttpStatus.CREATED);
@@ -60,7 +61,7 @@ public class BreedController {
     }
 
     @PutMapping("/breed/{id}")
-    public ResponseEntity<Void> updateBreed(@PathVariable int id, @RequestBody Breed breedToUpdate) {
+    public ResponseEntity<Void> updateBreed(@PathVariable int id, @RequestBody @Valid Breed breedToUpdate) {
         Optional<Breed> optionalBreed = breedDao.findById(id);
 
         if (optionalBreed.isEmpty()) {
