@@ -70,3 +70,16 @@ INSERT INTO course (date, course_status, max_participants, start_time, end_time,
     ('2026-04-17', 'FULL', 4, '09:00', '10:00', 12, 4),
     ('2026-04-18', 'OPEN', 8, '16:00', '17:00', 9, 2),
     ('2026-04-20', 'CANCELLED', 6, '09:00', '10:30', 10, 1);
+
+-- Reservations (course_id, dog_id)
+INSERT INTO reservation (course_id, dog_id, reservation_status, made_at, comment) VALUES
+    (1, 1, 'CONFIRMED', '2026-04-10 08:00:00', NULL),
+    (1, 2, 'CONFIRMED', '2026-04-10 09:30:00', 'Premier cours pour Luna'),
+    (1, 7, 'CONFIRMED', '2026-04-11 10:00:00', NULL),
+    (2, 3, 'CONFIRMED', '2026-04-10 14:00:00', NULL),
+    (2, 1, 'CONFIRMED', '2026-04-11 08:00:00', NULL),
+    (3, 5, 'CONFIRMED', '2026-04-12 11:00:00', 'Attention articulation'),
+    (3, 8, 'CONFIRMED', '2026-04-12 12:00:00', NULL),
+    (4, 4, 'CONFIRMED', '2026-04-13 09:00:00', NULL),
+    (4, 9, 'CONFIRMED', '2026-04-13 10:00:00', NULL),
+    (5, 6, 'CANCELLED', '2026-04-14 08:00:00', 'Annule pour raison medicale');
