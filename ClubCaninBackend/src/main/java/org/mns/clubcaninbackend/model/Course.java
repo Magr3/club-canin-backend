@@ -63,13 +63,13 @@ public class Course {
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
     @JoinColumn(name = "coach_id", nullable = false)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected Coach coach;
 
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "course_type_id", nullable = false)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected CourseType courseType;
 
     @OneToMany(mappedBy = "course")

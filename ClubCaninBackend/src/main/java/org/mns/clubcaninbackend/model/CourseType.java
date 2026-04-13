@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.mns.clubcaninbackend.view.CourseTypeView;
 import org.mns.clubcaninbackend.view.CourseView;
+import org.mns.clubcaninbackend.view.ReservationView;
 
 @Getter
 @Setter
@@ -22,11 +23,11 @@ public class CourseType {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @JsonView({CourseTypeView.class, CourseView.class})
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
     protected Integer id;
 
     @NotBlank
-    @JsonView({CourseTypeView.class, CourseView.class})
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
     @Size(min = 2, max = 100)
     @Column(nullable = false, length = 100)
     protected String name;
