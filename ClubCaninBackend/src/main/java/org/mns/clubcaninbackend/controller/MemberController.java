@@ -1,0 +1,81 @@
+package org.mns.clubcaninbackend.controller;
+
+import com.fasterxml.jackson.annotation.JsonView;
+import org.mns.clubcaninbackend.dao.MemberDao;
+import org.mns.clubcaninbackend.model.AppUser;
+import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.view.AppUserView;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Optional;
+
+@RestController
+public class MemberController {
+
+    protected MemberDao memberDao;
+
+    @Autowired
+    public MemberController(MemberDao memberDao) {
+        this.memberDao = memberDao;
+    }
+
+    @GetMapping("/member/list")
+    @JsonView(AppUserView.class)
+    public List<Member> getAllMembers() {
+        return memberDao.findAll();
+    }
+
+    @GetMapping("/member/{id}")
+    @JsonView(AppUserView.Detail.class)
+    public ResponseEntity<Member> getMember(@PathVariable int id) {
+        Optional<Member> optionalMember = memberDao.findById(id);
+
+        if (optionalMember.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+
+        return new ResponseEntity<>(optionalMember.get(), HttpStatus.OK);
+    }
+
+    @PostMapping("/member")
+    @JsonView(AppUserView.Detail.class)
+    public ResponseEntity<Member> createMember(@RequestBody @Validated(AppUser.OnCreate.class) Member memberToInsert) {
+        memberToInsert.setId(null);
+        memberDao.save(memberToInsert);
+        return new ResponseEntity<>(memberToInsert, HttpStatus.CREATED);
+    }
+
+    @DeleteMapping("/member/{id}")
+    public ResponseEntity<Void> deleteMember(@PathVariable int id) {
+        Optional<Member> optionalMember = memberDao.findById(id);
+
+        if (optionalMember.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+
+        memberDao.deleteById(id);
+        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+    }
+
+    @PutMapping("/member/{id}")
+    public ResponseEntity<Void> updateMember(@PathVariable int id, @RequestBody @Validated(AppUser.OnUpdate.class) Member memberToUpdate) {
+        Optional<Member> optionalMember = memberDao.findById(id);
+
+        if (optionalMember.isEmpty()) {
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+
+        memberToUpdate.setId(id);
+        memberToUpdate.setEmail(optionalMember.get().getEmail());
+        memberToUpdate.setPassword(optionalMember.get().getPassword());
+        memberToUpdate.setRegistrationDate(optionalMember.get().getRegistrationDate());
+
+        memberDao.save(memberToUpdate);
+        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+    }
+}
