@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.mns.clubcaninbackend.view.CourseView;
+import org.mns.clubcaninbackend.view.ReservationView;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -29,12 +30,12 @@ public class Course {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected Integer id;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(nullable = false)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected LocalDate date;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
@@ -51,12 +52,12 @@ public class Course {
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "start_time", nullable = false)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected LocalTime startTime;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "end_time", nullable = false)
-    @JsonView(CourseView.class)
+    @JsonView({CourseView.class, ReservationView.class})
     protected LocalTime endTime;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})

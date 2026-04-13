@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.mns.clubcaninbackend.view.DogView;
+import org.mns.clubcaninbackend.view.ReservationView;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -29,13 +30,13 @@ public class Dog {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @JsonView( {DogView.class, AppUserView.Detail.class})
+    @JsonView({DogView.class, AppUserView.Detail.class, ReservationView.class})
     protected Integer id;
 
     @NotBlank(groups = {OnCreate.class, OnUpdate.class})
     @Size(min = 2, max = 50, groups = {OnCreate.class, OnUpdate.class})
     @Column(nullable = false, length = 50)
-    @JsonView( {DogView.class, AppUserView.Detail.class})
+    @JsonView({DogView.class, AppUserView.Detail.class, ReservationView.class})
     protected String name;
 
     @NotNull(groups = {OnCreate.class})
