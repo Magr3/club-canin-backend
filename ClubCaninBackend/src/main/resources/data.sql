@@ -84,6 +84,34 @@ INSERT INTO reservation (course_id, dog_id, reservation_status, made_at, comment
     (4, 9, 'CONFIRMED', '2026-04-13 10:00:00', NULL),
     (5, 6, 'CANCELLED', '2026-04-14 08:00:00', 'Annule pour raison medicale');
 
+-- Skills
+INSERT INTO skill (name) VALUES
+    ('Assis'),
+    ('Couche'),
+    ('Rappel'),
+    ('Pas bouger'),
+    ('Marche au pied'),
+    ('Saut d''obstacle');
+
+-- CourseType <-> Skill (required skills per course type)
+INSERT INTO course_type_skill (course_type_id, skill_id) VALUES
+    (2, 1),
+    (2, 2),
+    (2, 3),
+    (3, 3),
+    (3, 5),
+    (3, 6);
+
+-- Acquired skills (dog_id, skill_id, coach_id, acquisition_date)
+INSERT INTO acquired_skill (dog_id, skill_id, coach_id, acquisition_date) VALUES
+    (1, 1, 10, '2026-02-10'),
+    (1, 2, 10, '2026-03-05'),
+    (2, 1, 9, '2026-03-20'),
+    (3, 1, 10, '2025-12-15'),
+    (3, 2, 10, '2026-01-20'),
+    (3, 3, 10, '2026-02-28'),
+    (7, 1, 9, '2026-03-25');
+
 -- Messages
 INSERT INTO message (content, is_read, sent_at, sender_id, receiver_id) VALUES
     ('Bonjour, est-ce que le cours de socialisation est adapte pour un chiot de 6 mois?', true, '2026-04-08 10:00:00', 1, 9),
