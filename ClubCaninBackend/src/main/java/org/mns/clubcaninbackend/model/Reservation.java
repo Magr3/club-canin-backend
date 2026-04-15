@@ -18,6 +18,9 @@ import java.time.LocalDateTime;
 @Entity
 public class Reservation {
 
+    public interface OnCreate {}
+    public interface OnUpdate {}
+
     @Getter
     @Setter
     @Embeddable
@@ -35,31 +38,33 @@ public class Reservation {
     @JsonView(ReservationView.class)
     private Key id;
 
+    @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("courseId")
     @JoinColumn(name = "course_id")
     @JsonView(ReservationView.class)
     protected Course course;
 
+    @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("dogId")
     @JoinColumn(name = "dog_id")
     @JsonView(ReservationView.class)
     protected Dog dog;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "reservation_status", nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     @JsonView(ReservationView.class)
     protected ReservationStatus reservationStatus;
 
-    @NotNull
-    @PastOrPresent
+    @NotNull(groups = OnCreate.class)
+    @PastOrPresent(groups = OnCreate.class)
     @Column(name = "made_at")
     @JsonView(ReservationView.class)
     protected LocalDateTime madeAt;
 
-    @Size(max = 500)
+    @Size(max = 500, groups = {OnCreate.class, OnUpdate.class})
     @Column(length = 500)
     @JsonView(ReservationView.Detail.class)
     protected String comment;

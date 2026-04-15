@@ -7,9 +7,9 @@ import org.mns.clubcaninbackend.view.MessageView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,7 +43,7 @@ public class MessageController {
 
     @PostMapping("/message")
     @JsonView(MessageView.class)
-    public ResponseEntity<Message> createMessage(@RequestBody @Valid Message messageToInsert) {
+    public ResponseEntity<Message> createMessage(@RequestBody @Validated(Message.OnCreate.class) Message messageToInsert) {
         messageToInsert.setId(null);
         messageDao.save(messageToInsert);
         return new ResponseEntity<>(messageToInsert, HttpStatus.CREATED);
@@ -62,7 +62,7 @@ public class MessageController {
     }
 
     @PutMapping("/message/{id}")
-    public ResponseEntity<Void> updateMessage(@PathVariable int id, @RequestBody @Valid Message messageToUpdate) {
+    public ResponseEntity<Void> updateMessage(@PathVariable int id, @RequestBody @Validated(Message.OnUpdate.class) Message messageToUpdate) {
         Optional<Message> optionalMessage = messageDao.findById(id);
 
         if (optionalMessage.isEmpty()) {
@@ -70,6 +70,7 @@ public class MessageController {
         }
 
         messageToUpdate.setId(id);
+        messageToUpdate.setContent(optionalMessage.get().getContent());
         messageToUpdate.setSender(optionalMessage.get().getSender());
         messageToUpdate.setReceiver(optionalMessage.get().getReceiver());
         messageToUpdate.setSentAt(optionalMessage.get().getSentAt());
