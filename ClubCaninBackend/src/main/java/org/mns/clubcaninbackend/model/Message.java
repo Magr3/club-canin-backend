@@ -21,35 +21,38 @@ import java.time.LocalDateTime;
 @Entity
 public class Message {
 
+    public interface OnCreate {}
+    public interface OnUpdate {}
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @JsonView(MessageView.class)
     protected Integer id;
 
-    @NotBlank
-    @Size(max = 2000)
+    @NotBlank(groups = OnCreate.class)
+    @Size(max = 2000, groups = OnCreate.class)
     @Column(nullable = false, length = 2000)
     @JsonView(MessageView.class)
     protected String content;
 
-    @NotNull
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "is_read", nullable = false)
     @JsonView(MessageView.class)
     protected Boolean isRead;
 
-    @NotNull
-    @PastOrPresent
+    @NotNull(groups = OnCreate.class)
+    @PastOrPresent(groups = OnCreate.class)
     @Column(name = "sent_at", nullable = false)
     @JsonView(MessageView.class)
     protected LocalDateTime sentAt;
 
-    @NotNull
+    @NotNull(groups = OnCreate.class)
     @ManyToOne
     @JoinColumn(name = "sender_id", nullable = false)
     @JsonView(MessageView.class)
     protected AppUser sender;
 
-    @NotNull
+    @NotNull(groups = OnCreate.class)
     @ManyToOne
     @JoinColumn(name = "receiver_id", nullable = false)
     @JsonView(MessageView.class)

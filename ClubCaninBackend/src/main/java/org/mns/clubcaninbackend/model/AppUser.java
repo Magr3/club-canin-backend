@@ -78,6 +78,11 @@ public class AppUser {
     @JsonView(AppUserView.class)
     protected LocalDate registrationDate;
 
+    @NotNull(groups = {OnCreate.class})
+    @Column(name = "is_admin", nullable = false)
+    @JsonView(AppUserView.class)
+    protected Boolean isAdmin = false;
+
     @OneToMany(mappedBy = "user")
     @JsonView(AppUserView.Detail.class)
     protected List<Dog> dogs = new ArrayList<>();

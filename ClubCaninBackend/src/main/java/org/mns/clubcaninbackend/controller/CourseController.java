@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
+@CrossOrigin
 public class CourseController {
 
     protected CourseDao courseDao;
@@ -70,6 +71,7 @@ public class CourseController {
         }
 
         courseToUpdate.setId(id);
+        // courseType è immutabile: per cambiare tipo si ricrea il corso
         courseToUpdate.setCourseType(optionalCourse.get().getCourseType());
 
         courseDao.save(courseToUpdate);

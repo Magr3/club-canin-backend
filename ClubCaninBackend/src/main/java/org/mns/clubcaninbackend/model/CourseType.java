@@ -14,6 +14,9 @@ import org.mns.clubcaninbackend.view.CourseTypeView;
 import org.mns.clubcaninbackend.view.CourseView;
 import org.mns.clubcaninbackend.view.ReservationView;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -32,9 +35,10 @@ public class CourseType {
     @Column(nullable = false, length = 100)
     protected String name;
 
+    @NotBlank
     @Size(max = 500)
-    @Column(length = 500)
-    @JsonView(CourseTypeView.Detail.class)
+    @Column(nullable = false, length = 500)
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
     protected String description;
 
     @NotNull
@@ -48,4 +52,19 @@ public class CourseType {
     @Column(name = "age_max", nullable = false)
     @JsonView(CourseTypeView.class)
     protected Integer ageMax;
+
+    @Size(max = 255)
+    @Column(length = 255)
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
+    protected String image;
+
+    @ManyToMany
+    @JoinTable(
+            name="course_type_skill",
+            joinColumns = @JoinColumn(name = "course_type_id"),
+            inverseJoinColumns = @JoinColumn(name = "skill_id")
+    )
+
+    @JsonView(CourseTypeView.Detail.class)
+    protected Set<Skill> requiredSkills = new HashSet<>();
 }
