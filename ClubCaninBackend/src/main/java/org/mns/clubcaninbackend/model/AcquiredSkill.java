@@ -23,6 +23,7 @@ public class AcquiredSkill {
     @Embeddable
     @AllArgsConstructor
     @NoArgsConstructor
+    @EqualsAndHashCode
     public static class Key implements Serializable {
         @Column(name = "dog_id")
         Integer dogId;

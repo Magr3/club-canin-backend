@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
+@CrossOrigin
 public class AppUserController {
 
     protected AppUserDao appUserDao;
@@ -45,6 +46,7 @@ public class AppUserController {
     @JsonView(AppUserView.Detail.class)
     public ResponseEntity<AppUser> createUser(@RequestBody @Validated(AppUser.OnCreate.class) AppUser userToInsert) {
         userToInsert.setId(null);
+        userToInsert.setIsAdmin(false);
         appUserDao.save(userToInsert);
         return new ResponseEntity<>(userToInsert, HttpStatus.CREATED);
     }
@@ -74,6 +76,7 @@ public class AppUserController {
         userToUpdate.setEmail(optionalUser.get().getEmail());
         userToUpdate.setPassword(optionalUser.get().getPassword());
         userToUpdate.setRegistrationDate(optionalUser.get().getRegistrationDate());
+        userToUpdate.setIsAdmin(optionalUser.get().getIsAdmin());
 
         appUserDao.save(userToUpdate);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

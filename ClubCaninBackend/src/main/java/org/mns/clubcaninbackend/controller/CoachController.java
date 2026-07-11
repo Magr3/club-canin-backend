@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 
 @RestController
+@CrossOrigin
 public class CoachController {
 
     protected CoachDao coachDao;
@@ -46,6 +47,7 @@ public class CoachController {
     @JsonView(AppUserView.class)
     public ResponseEntity<Coach> createCoach(@RequestBody @Validated(AppUser.OnCreate.class) Coach coachToInsert) {
         coachToInsert.setId(null);
+        coachToInsert.setIsAdmin(false);
         coachDao.save(coachToInsert);
         return new ResponseEntity<>(coachToInsert, HttpStatus.CREATED);
     }
@@ -74,6 +76,7 @@ public class CoachController {
         coachToUpdate.setEmail(optionalCoach.get().getEmail());
         coachToUpdate.setPassword(optionalCoach.get().getPassword());
         coachToUpdate.setRegistrationDate(optionalCoach.get().getRegistrationDate());
+        coachToUpdate.setIsAdmin(optionalCoach.get().getIsAdmin());
 
         coachDao.save(coachToUpdate);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
