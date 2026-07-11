@@ -46,6 +46,12 @@ public class Course {
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @Min(value = 1, groups = {OnCreate.class, OnUpdate.class})
+    @Column(name = "min_participants", nullable = false)
+    @JsonView(CourseView.class)
+    protected Integer minParticipants;
+
+    @NotNull(groups = {OnCreate.class, OnUpdate.class})
+    @Min(value = 1, groups = {OnCreate.class, OnUpdate.class})
     @Column(name = "max_participants", nullable = false)
     @JsonView(CourseView.class)
     protected Integer maxParticipants;
@@ -66,6 +72,7 @@ public class Course {
     @JsonView({CourseView.class, ReservationView.Detail.class})
     protected Coach coach;
 
+    // Immutabile dopo la creazione: non validato in OnUpdate e sovrascritto nel controller
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "course_type_id", nullable = false)

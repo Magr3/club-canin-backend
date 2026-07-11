@@ -32,12 +32,4 @@ public class Skill {
     @JsonView({SkillView.class, CourseTypeView.Detail.class})
     protected String name;
 
-    @ManyToMany
-    @JoinTable(
-            name="course_type_skill",
-            joinColumns = @JoinColumn(name = "skill_id"),
-            inverseJoinColumns = @JoinColumn(name = "course_type_id")
-    )
-    @JsonView({CourseTypeView.Detail.class})
-    protected Set<CourseType> coursesType = new HashSet<>();
 }

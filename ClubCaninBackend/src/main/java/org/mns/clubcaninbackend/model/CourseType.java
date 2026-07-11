@@ -38,7 +38,7 @@ public class CourseType {
     @NotBlank
     @Size(max = 500)
     @Column(nullable = false, length = 500)
-    @JsonView(CourseTypeView.Detail.class)
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
     protected String description;
 
     @NotNull
@@ -52,6 +52,11 @@ public class CourseType {
     @Column(name = "age_max", nullable = false)
     @JsonView(CourseTypeView.class)
     protected Integer ageMax;
+
+    @Size(max = 255)
+    @Column(length = 255)
+    @JsonView({CourseTypeView.class, CourseView.class, ReservationView.class})
+    protected String image;
 
     @ManyToMany
     @JoinTable(
