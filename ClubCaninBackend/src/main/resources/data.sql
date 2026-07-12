@@ -1,13 +1,13 @@
 -- 8 Members (id 1-8)
 INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date, is_admin) VALUES
-    ('Mario', 'Rossi', 'mario@test.it', '3331112222', 'password123', NULL, '2025-01-10', false),
-    ('Luca', 'Bianchi', 'luca@test.it', '3332223333', 'password123', NULL, '2025-02-15', false),
-    ('Anna', 'Verdi', 'anna@test.it', NULL, 'password123', NULL, '2025-03-20', false),
-    ('Giulia', 'Neri', 'giulia@test.it', '3334445555', 'password123', 'giulia.jpg', '2025-04-05', false),
-    ('Paolo', 'Gialli', 'paolo@test.it', '3335556666', 'password123', NULL, '2025-05-12', false),
-    ('Claire', 'Moreau', 'claire.moreau@test.fr', '0611223344', 'password123', NULL, '2025-06-01', false),
-    ('Thomas', 'Leroy', 'thomas.leroy@test.fr', '0622334455', 'password123', NULL, '2025-07-10', false),
-    ('Emma', 'Petit', 'emma.petit@test.fr', NULL, 'password123', NULL, '2025-08-20', false);
+    ('Mario', 'Rossi', 'mario@test.it', '3331112222', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-01-10', false),
+    ('Luca', 'Bianchi', 'luca@test.it', '3332223333', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-02-15', false),
+    ('Anna', 'Verdi', 'anna@test.it', NULL, '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-03-20', false),
+    ('Giulia', 'Neri', 'giulia@test.it', '3334445555', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', 'giulia.jpg', '2025-04-05', false),
+    ('Paolo', 'Gialli', 'paolo@test.it', '3335556666', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-05-12', false),
+    ('Claire', 'Moreau', 'claire.moreau@test.fr', '0611223344', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-06-01', false),
+    ('Thomas', 'Leroy', 'thomas.leroy@test.fr', '0622334455', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-07-10', false),
+    ('Emma', 'Petit', 'emma.petit@test.fr', NULL, '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2025-08-20', false);
 
 INSERT INTO member (id, member_status) VALUES
     (1, 'ACTIVE'),
@@ -21,10 +21,10 @@ INSERT INTO member (id, member_status) VALUES
 
 -- 4 Coaches (id 9-12)
 INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date, is_admin) VALUES
-    ('Sophie', 'Martin', 'sophie.martin@club.fr', '0612345678', 'password123', NULL, '2024-01-01', false),
-    ('Jean', 'Dupont', 'jean.dupont@club.fr', '0698765432', 'password123', NULL, '2024-01-01', false),
-    ('Marie', 'Bernard', 'marie.bernard@club.fr', '0633445566', 'password123', NULL, '2024-03-15', false),
-    ('Pierre', 'Dubois', 'pierre.dubois@club.fr', '0644556677', 'password123', NULL, '2024-06-01', false);
+    ('Sophie', 'Martin', 'sophie.martin@club.fr', '0612345678', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-01-01', false),
+    ('Jean', 'Dupont', 'jean.dupont@club.fr', '0698765432', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-01-01', false),
+    ('Marie', 'Bernard', 'marie.bernard@club.fr', '0633445566', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-03-15', false),
+    ('Pierre', 'Dubois', 'pierre.dubois@club.fr', '0644556677', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-06-01', false);
 
 INSERT INTO coach (id) VALUES
     (9),
@@ -34,8 +34,8 @@ INSERT INTO coach (id) VALUES
 
 -- 2 Admins (id 13-14, plain AppUser)
 INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date, is_admin) VALUES
-    ('Admin', 'Principal', 'admin@club.fr', '0600000001', 'password123', NULL, '2023-01-01', true),
-    ('Admin', 'Adjoint', 'admin2@club.fr', '0600000002', 'password123', NULL, '2023-06-01', true);
+    ('Admin', 'Principal', 'admin@club.fr', '0600000001', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2023-01-01', true),
+    ('Admin', 'Adjoint', 'admin2@club.fr', '0600000002', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2023-06-01', true);
 
 INSERT INTO breed (name) VALUES
     ('Labrador'),
