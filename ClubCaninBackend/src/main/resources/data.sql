@@ -45,7 +45,7 @@ INSERT INTO breed (name) VALUES
     ('Caniche');
 
 -- 10 Dogs
-INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, user_id, breed_id) VALUES
+INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, owner_id, breed_id) VALUES
     ('Rex', 'MALE', '2022-03-15', NULL, NULL, 1, 2),
     ('Luna', 'FEMALE', '2023-06-20', 'Allergie au poulet', NULL, 1, 1),
     ('Max', 'MALE', '2021-11-05', NULL, NULL, 2, 3),

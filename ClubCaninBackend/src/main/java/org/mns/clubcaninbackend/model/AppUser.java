@@ -83,10 +83,6 @@ public class AppUser {
     @JsonView(AppUserView.class)
     protected Boolean isAdmin = false;
 
-    @OneToMany(mappedBy = "user")
-    @JsonView(AppUserView.Detail.class)
-    protected List<Dog> dogs = new ArrayList<>();
-
     @OneToMany(mappedBy = "sender")
     protected List<Message> sentMessages = new ArrayList<>();
 

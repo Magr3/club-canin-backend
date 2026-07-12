@@ -15,6 +15,7 @@ import org.mns.clubcaninbackend.view.DogView;
 import org.mns.clubcaninbackend.view.ReservationView;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -61,11 +62,14 @@ public class Dog {
     @JsonView({DogView.class, AppUserView.Detail.class})
     protected String photo;
 
-    @NotNull(groups = {OnCreate.class})
+    // owner (proprietario): un cane appartiene a un Member, non a un AppUser generico.
+    // Termine canonico "owner" tipizzato Member — vedi CONTEXT.md (ubiquitous language).
+    // Nessun @NotNull di bean-validation: l'owner e assegnato dal server (dal JWT), mai dal body;
+    // la non-nullita e comunque garantita dal vincolo DB (nullable = false).
     @ManyToOne
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "owner_id", nullable = false)
     @JsonView(DogView.class)
-    protected AppUser user;
+    protected Member owner;
 
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
@@ -76,5 +80,24 @@ public class Dog {
     @OneToMany(mappedBy = "dog")
     @JsonView(DogView.Detail.class)
     protected List<Reservation> reservations = new ArrayList<>();
+
+    /**
+     * Eta del cane in mesi, derivata da {@code dateOfBirth} alla lettura e MAI persistita:
+     * cosi e sempre corretta (nessun dato ridondante da mantenere). Vedi ADR sull'eta in mesi.
+     */
+    @Transient
+    @JsonView({DogView.class, AppUserView.Detail.class})
+    public Integer getAgeInMonths() {
+        if (dateOfBirth == null) {
+            return null;
+        }
+        return (int) ChronoUnit.MONTHS.between(dateOfBirth, LocalDate.now());
+    }
+
+    /** Vero se questo cane appartiene al Member dato (verifica di proprieta anti-IDOR). */
+    public boolean isOwnedBy(Member member) {
+        return owner != null && member != null
+                && owner.getId() != null && owner.getId().equals(member.getId());
+    }
 
 }

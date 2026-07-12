@@ -5,12 +5,16 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.OneToMany;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.mns.clubcaninbackend.view.AppUserView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -24,5 +28,10 @@ public class Member extends AppUser {
     @Enumerated(EnumType.STRING)
     @JsonView(AppUserView.class)
     protected MemberStatus memberStatus;
+
+    // Solo un Member (proprietario) possiede cani: la collezione vive qui, non su AppUser.
+    @OneToMany(mappedBy = "owner")
+    @JsonView(AppUserView.Detail.class)
+    protected List<Dog> dogs = new ArrayList<>();
 
 }
