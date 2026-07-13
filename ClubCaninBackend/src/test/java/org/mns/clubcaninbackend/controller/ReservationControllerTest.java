@@ -1,0 +1,361 @@
+package org.mns.clubcaninbackend.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mns.clubcaninbackend.dao.AcquiredSkillDao;
+import org.mns.clubcaninbackend.dao.AppUserDao;
+import org.mns.clubcaninbackend.dao.BreedDao;
+import org.mns.clubcaninbackend.dao.CoachDao;
+import org.mns.clubcaninbackend.dao.CourseDao;
+import org.mns.clubcaninbackend.dao.CourseTypeDao;
+import org.mns.clubcaninbackend.dao.MemberDao;
+import org.mns.clubcaninbackend.dao.ReservationDao;
+import org.mns.clubcaninbackend.dao.SkillDao;
+import org.mns.clubcaninbackend.model.AcquiredSkill;
+import org.mns.clubcaninbackend.model.Breed;
+import org.mns.clubcaninbackend.model.Coach;
+import org.mns.clubcaninbackend.model.Course;
+import org.mns.clubcaninbackend.model.CourseStatus;
+import org.mns.clubcaninbackend.model.CourseType;
+import org.mns.clubcaninbackend.model.Dog;
+import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.model.MemberStatus;
+import org.mns.clubcaninbackend.model.Reservation;
+import org.mns.clubcaninbackend.model.ReservationStatus;
+import org.mns.clubcaninbackend.model.Skill;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Test d'integrazione sull'HTTP boundary della prenotazione: gli 8 casi di rifiuto (messaggi
+ * distinti + status 422/403/409), il successo (201, CONFIRMED) e il GET delle proprie
+ * prenotazioni (scoping dal token, tutti gli stati). Dati creati via register/login + DAO nel
+ * profilo test (H2), come in {@code DogControllerTest}/{@code CatalogueControllerTest}.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+class ReservationControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @Autowired ObjectMapper objectMapper;
+    @Autowired AppUserDao appUserDao;
+    @Autowired MemberDao memberDao;
+    @Autowired CoachDao coachDao;
+    @Autowired BreedDao breedDao;
+    @Autowired org.mns.clubcaninbackend.dao.DogDao dogDao;
+    @Autowired CourseTypeDao courseTypeDao;
+    @Autowired CourseDao courseDao;
+    @Autowired ReservationDao reservationDao;
+    @Autowired SkillDao skillDao;
+    @Autowired AcquiredSkillDao acquiredSkillDao;
+
+    private String tokenA;
+    private String tokenB;
+    private int breedId;
+    private Coach coach;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tokenA = registerAndLogin("owner-a@test.fr");
+        tokenB = registerAndLogin("owner-b@test.fr");
+
+        Breed breed = new Breed();
+        breed.setName("Labrador");
+        breedDao.save(breed);
+        breedId = breed.getId();
+
+        coach = new Coach();
+        coach.setFirstName("Sophie");
+        coach.setLastName("Martin");
+        coach.setEmail("coach@club.fr");
+        coach.setPassword("x");
+        coach.setRegistrationDate(LocalDate.now());
+        coach.setIsAdmin(false);
+        coachDao.save(coach);
+    }
+
+    // ---- helper ----
+
+    private String registerAndLogin(String email) throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Marie","lastName":"Curie","email":"%s","password":"password123","phoneNumber":"0612345678"}
+                                """.formatted(email)))
+                .andExpect(status().isCreated());
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"password123"}
+                                """.formatted(email)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+    }
+
+    private CourseType courseType(int ageMin, Integer ageMax, Skill... required) {
+        CourseType type = new CourseType();
+        type.setName("Type");
+        type.setDescription("Description du type de cours");
+        type.setAgeMin(ageMin);
+        type.setAgeMax(ageMax);
+        for (Skill s : required) {
+            type.getRequiredSkills().add(s);
+        }
+        return courseTypeDao.save(type);
+    }
+
+    /** Fascia adulto senza tetto (ageMax null): idoneo a qualsiasi eta, isola i test non legati all'eta. */
+    private CourseType adultType() {
+        return courseType(0, null);
+    }
+
+    private Course course(CourseType type, CourseStatus status, LocalDate date, int maxParticipants) {
+        Course course = new Course();
+        course.setDate(date);
+        course.setStartTime(LocalTime.of(9, 0));
+        course.setEndTime(LocalTime.of(10, 0));
+        course.setCourseStatus(status);
+        course.setMinParticipants(1);
+        course.setMaxParticipants(maxParticipants);
+        course.setCoach(coach);
+        course.setCourseType(type);
+        return courseDao.save(course);
+    }
+
+    private int createDog(String token, String name, String dateOfBirth) throws Exception {
+        MvcResult result = mockMvc.perform(post("/dog")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"%s","sex":"MALE","dateOfBirth":"%s","breed":{"id":%d}}
+                                """.formatted(name, dateOfBirth, breedId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asInt();
+    }
+
+    private ResultActions book(String token, int courseId, int dogId) throws Exception {
+        return mockMvc.perform(post("/reservation")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"course":{"id":%d},"dog":{"id":%d}}
+                        """.formatted(courseId, dogId)));
+    }
+
+    private LocalDate futureDate() {
+        return LocalDate.now().plusMonths(2);
+    }
+
+    // ---- successo ----
+
+    @Test
+    void valid_booking_returns_201_confirmed() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reservationStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$.id.courseId").value(course.getId()))
+                .andExpect(jsonPath("$.id.dogId").value(dog));
+    }
+
+    // ---- gli 8 casi di rifiuto ----
+
+    @Test
+    void age_not_eligible_returns_422() throws Exception {
+        // Type cucciolo [0, 5] mesi; cane adulto: fuori fascia alla data del corso.
+        Course course = course(courseType(0, 5), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2020-01-01");
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "Le chien n'est pas dans la tranche d'âge requise pour ce type de cours."));
+    }
+
+    @Test
+    void full_course_returns_422() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 1);
+        int dog1 = createDog(tokenA, "Rex", "2022-01-01");
+        int dog2 = createDog(tokenA, "Luna", "2022-01-01");
+
+        book(tokenA, course.getId(), dog1).andExpect(status().isCreated());
+
+        book(tokenA, course.getId(), dog2)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "Cette séance est complète : plus aucune place disponible."));
+    }
+
+    @Test
+    void dog_of_another_owner_returns_403() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+
+        book(tokenA, course.getId(), dogOfB)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Ce chien ne vous appartient pas."));
+    }
+
+    @Test
+    void duplicate_booking_returns_409() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Ce chien est déjà inscrit à cette séance."));
+    }
+
+    @Test
+    void past_course_returns_422() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, LocalDate.now().minusDays(1), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("Cette séance est déjà passée."));
+    }
+
+    @Test
+    void non_open_course_returns_422() throws Exception {
+        Course course = course(adultType(), CourseStatus.COMPLETED, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("Cette séance n'est pas ouverte aux réservations."));
+    }
+
+    @Test
+    void suspended_member_returns_422() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        Member ownerA = (Member) appUserDao.findByEmail("owner-a@test.fr").orElseThrow();
+        ownerA.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(ownerA);
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "Votre compte n'est pas actif : réservation impossible."));
+    }
+
+    @Test
+    void missing_required_skills_returns_422() throws Exception {
+        Skill obedience = new Skill();
+        obedience.setName("Obéissance");
+        skillDao.save(obedience);
+
+        Course course = course(courseType(0, null, obedience), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna competenza acquisita
+
+        book(tokenA, course.getId(), dog)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "Ce chien ne possède pas toutes les compétences requises pour ce cours."));
+    }
+
+    @Test
+    void booking_succeeds_when_required_skill_is_acquired() throws Exception {
+        Skill obedience = new Skill();
+        obedience.setName("Obéissance");
+        skillDao.save(obedience);
+
+        Course course = course(courseType(0, null, obedience), CourseStatus.OPEN, futureDate(), 5);
+        int dogId = createDog(tokenA, "Rex", "2022-01-01");
+
+        Dog dog = dogDaoFind(dogId);
+        AcquiredSkill acquired = new AcquiredSkill();
+        acquired.setId(new AcquiredSkill.Key(dogId, obedience.getId()));
+        acquired.setDog(dog);
+        acquired.setSkill(obedience);
+        acquired.setCoach(coach);
+        acquired.setAcquisitionDate(LocalDate.now());
+        acquiredSkillDao.save(acquired);
+
+        book(tokenA, course.getId(), dogId).andExpect(status().isCreated());
+    }
+
+    // ---- GET delle proprie prenotazioni ----
+
+    @Test
+    void get_reservations_returns_only_own_all_statuses() throws Exception {
+        Course courseConfirmed = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        Course courseCancelled = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+
+        // Una CONFIRMED via API...
+        book(tokenA, courseConfirmed.getId(), dog).andExpect(status().isCreated());
+        // ...e una CANCELLED inserita direttamente (l'annullamento e del ticket 06).
+        Reservation cancelled = new Reservation();
+        cancelled.setId(new Reservation.Key(courseCancelled.getId(), dog));
+        cancelled.setCourse(courseDao.findById(courseCancelled.getId()).orElseThrow());
+        cancelled.setDog(dogDaoFind(dog));
+        cancelled.setReservationStatus(ReservationStatus.CANCELLED);
+        cancelled.setMadeAt(LocalDateTime.now());
+        reservationDao.save(cancelled);
+
+        // Prenotazione di un altro proprietario: non deve comparire per A.
+        Course courseOfB = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+        book(tokenB, courseOfB.getId(), dogOfB).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/reservation").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.reservationStatus == 'CONFIRMED')]").exists())
+                .andExpect(jsonPath("$[?(@.reservationStatus == 'CANCELLED')]").exists())
+                .andExpect(jsonPath("$[0].course.id").exists())
+                .andExpect(jsonPath("$[0].dog.name").exists());
+    }
+
+    // ---- autenticazione ----
+
+    @Test
+    void booking_without_token_is_unauthorized() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        mockMvc.perform(post("/reservation")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"course":{"id":%d},"dog":{"id":1}}
+                                """.formatted(course.getId())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void get_reservations_without_token_is_unauthorized() throws Exception {
+        mockMvc.perform(get("/reservation"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private Dog dogDaoFind(int id) {
+        return dogDao.findById(id).orElseThrow();
+    }
+}

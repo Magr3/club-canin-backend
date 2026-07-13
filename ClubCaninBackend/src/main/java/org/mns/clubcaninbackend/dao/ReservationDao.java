@@ -1,8 +1,10 @@
 package org.mns.clubcaninbackend.dao;
 
 import org.mns.clubcaninbackend.model.Reservation;
+import org.mns.clubcaninbackend.model.ReservationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
@@ -19,4 +21,26 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             GROUP BY r.course.id
             """)
     List<CourseConfirmedCount> countConfirmedByCourse();
+
+    /**
+     * Conta le prenotazioni in un dato stato per un singolo corso. Chiamata sotto lock
+     * pessimistico sul corso per decidere i posti disponibili senza rischio di overbooking.
+     */
+    @Query("""
+            SELECT COUNT(r) FROM Reservation r
+            WHERE r.course.id = :courseId AND r.reservationStatus = :status
+            """)
+    long countByCourseAndStatus(@Param("courseId") Integer courseId,
+                                @Param("status") ReservationStatus status);
+
+    /**
+     * Le prenotazioni del proprietario (dal token) — <b>tutti gli stati</b> (CONFIRMED/CANCELLED),
+     * ordinate per data/ora del corso. Base per recap (05b), lista di annullamento (06b), dashboard (07).
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            WHERE r.dog.owner.id = :ownerId
+            ORDER BY r.course.date, r.course.startTime
+            """)
+    List<Reservation> findByOwner(@Param("ownerId") Integer ownerId);
 }

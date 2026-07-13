@@ -29,8 +29,10 @@ public class Reservation {
     @EqualsAndHashCode
     public static class Key implements Serializable {
         @Column(name = "course_id")
+        @JsonView(ReservationView.class)
         Integer courseId;
         @Column(name = "dog_id")
+        @JsonView(ReservationView.class)
         Integer dogId;
     }
 
