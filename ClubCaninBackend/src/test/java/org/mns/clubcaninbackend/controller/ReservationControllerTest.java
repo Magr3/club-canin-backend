@@ -38,6 +38,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -162,6 +163,11 @@ class ReservationControllerTest {
                 .content("""
                         {"course":{"id":%d},"dog":{"id":%d}}
                         """.formatted(courseId, dogId)));
+    }
+
+    private ResultActions cancel(String token, int courseId, int dogId) throws Exception {
+        return mockMvc.perform(post("/reservation/%d/%d/cancel".formatted(courseId, dogId))
+                .header("Authorization", "Bearer " + token));
     }
 
     private LocalDate futureDate() {
@@ -352,6 +358,81 @@ class ReservationControllerTest {
     @Test
     void get_reservations_without_token_is_unauthorized() throws Exception {
         mockMvc.perform(get("/reservation"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ---- annullamento della propria prenotazione (06a) ----
+
+    @Test
+    void cancel_own_reservation_transitions_to_cancelled_keeping_row() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        cancel(tokenA, course.getId(), dog).andExpect(status().isNoContent());
+
+        // La riga esiste ancora (nessuna DELETE fisica): traccia del fatto di dominio.
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
+        assertEquals(
+                ReservationStatus.CANCELLED, reservation.getReservationStatus());
+    }
+
+    @Test
+    void cancel_reservation_of_another_owner_returns_403_and_keeps_confirmed() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+        book(tokenB, course.getId(), dogOfB).andExpect(status().isCreated());
+
+        // A tenta di annullare la prenotazione di B (anti-IDOR): 403.
+        cancel(tokenA, course.getId(), dogOfB).andExpect(status().isForbidden());
+
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dogOfB)).orElseThrow();
+        assertEquals(
+                ReservationStatus.CONFIRMED, reservation.getReservationStatus());
+    }
+
+    @Test
+    void cancel_frees_a_spot() throws Exception {
+        // Séance a un solo posto: dog1 la riempie, dog2 viene rifiutata (complète).
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 1);
+        int dog1 = createDog(tokenA, "Rex", "2022-01-01");
+        int dog2 = createDog(tokenA, "Luna", "2022-01-01");
+        book(tokenA, course.getId(), dog1).andExpect(status().isCreated());
+        book(tokenA, course.getId(), dog2).andExpect(status().isUnprocessableEntity());
+
+        // Annullando dog1 il posto si libera: dog2 ora entra.
+        cancel(tokenA, course.getId(), dog1).andExpect(status().isNoContent());
+        book(tokenA, course.getId(), dog2).andExpect(status().isCreated());
+    }
+
+    @Test
+    void cancel_nonexistent_reservation_returns_404() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna prenotazione creata
+
+        cancel(tokenA, course.getId(), dog).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cancel_already_cancelled_is_idempotent() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        cancel(tokenA, course.getId(), dog).andExpect(status().isNoContent());
+        cancel(tokenA, course.getId(), dog).andExpect(status().isNoContent());
+
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
+        assertEquals(
+                ReservationStatus.CANCELLED, reservation.getReservationStatus());
+    }
+
+    @Test
+    void cancel_without_token_is_unauthorized() throws Exception {
+        mockMvc.perform(post("/reservation/1/1/cancel"))
                 .andExpect(status().isUnauthorized());
     }
 
