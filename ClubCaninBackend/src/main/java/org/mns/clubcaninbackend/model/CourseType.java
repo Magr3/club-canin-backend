@@ -47,9 +47,10 @@ public class CourseType {
     @JsonView(CourseTypeView.class)
     protected Integer ageMin;
 
-    @NotNull
+    // Nullable: `null` significa «nessun limite superiore» (band aperto, es. Adulte 24+).
+    // Vedi ticket 04-seed: il 05a tratta ageMax == null come «idoneo a qualsiasi età >= ageMin».
     @Min(0)
-    @Column(name = "age_max", nullable = false)
+    @Column(name = "age_max")
     @JsonView(CourseTypeView.class)
     protected Integer ageMax;
 
