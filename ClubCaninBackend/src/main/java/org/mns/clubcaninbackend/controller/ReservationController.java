@@ -83,16 +83,16 @@ public class ReservationController {
         return new ResponseEntity<>(reservation, HttpStatus.CREATED);
     }
 
-    @DeleteMapping("/reservation/{courseId}/{dogId}")
-    public ResponseEntity<Void> deleteReservation(@PathVariable int courseId, @PathVariable int dogId) {
-        Reservation.Key key = new Reservation.Key(courseId, dogId);
-        Optional<Reservation> optionalReservation = reservationDao.findById(key);
-
-        if (optionalReservation.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
-
-        reservationDao.deleteById(key);
+    /**
+     * Annulla una propria prenotazione: transizione a {@code CANCELLED} (verbo di dominio, non
+     * DELETE fisica — la riga resta come traccia del fatto). Proprietario dal token (anti-IDOR):
+     * 403 se la prenotazione non e del chiamante, 404 se non esiste. Idempotente (no-op 204 su
+     * una gia annullata). Annullare libera un posto (i posti occupati contano solo le CONFIRMED).
+     */
+    @PostMapping("/reservation/{courseId}/{dogId}/cancel")
+    public ResponseEntity<Void> cancelReservation(@PathVariable int courseId, @PathVariable int dogId,
+                                                  @AuthenticationPrincipal AppUserDetails principal) {
+        reservationService.cancel(courseId, dogId, currentMember(principal));
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 

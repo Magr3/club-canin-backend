@@ -92,4 +92,27 @@ public class ReservationService {
     public List<Reservation> findOwnReservations(Member requester) {
         return reservationDao.findByOwner(requester.getId());
     }
+
+    /**
+     * Annulla una propria prenotazione (verbo di dominio: transizione a CANCELLED, non DELETE
+     * fisica). Il posto si libera perche i posti occupati contano solo le CONFIRMED. Idempotente:
+     * annullare una gia CANCELLED e un no-op.
+     *
+     * @throws ResponseStatusException 404 se la prenotazione non esiste;
+     *                                 403 se non appartiene al {@code requester} (anti-IDOR)
+     */
+    @Transactional
+    public void cancel(Integer courseId, Integer dogId, Member requester) {
+        Reservation.Key key = new Reservation.Key(courseId, dogId);
+        Reservation reservation = reservationDao.findById(key)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable."));
+
+        // Proprieta dal token (mai dal path): la prenotazione appartiene al proprietario del cane.
+        if (!reservation.getDog().isOwnedBy(requester)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        reservation.cancel();
+        reservationDao.save(reservation);
+    }
 }

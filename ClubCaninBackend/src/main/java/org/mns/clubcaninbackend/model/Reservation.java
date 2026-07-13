@@ -71,4 +71,14 @@ public class Reservation {
     @JsonView(ReservationView.Detail.class)
     protected String comment;
 
+    /**
+     * Annulla la prenotazione: transizione a {@link ReservationStatus#CANCELLED} (verbo di
+     * dominio, non una DELETE fisica — la riga sopravvive come traccia del fatto). Idempotente:
+     * annullare una prenotazione gia CANCELLED e un no-op. Libera un posto, perche i posti
+     * occupati contano solo le CONFIRMED.
+     */
+    public void cancel() {
+        this.reservationStatus = ReservationStatus.CANCELLED;
+    }
+
 }
