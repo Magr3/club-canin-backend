@@ -115,4 +115,13 @@ public class ReservationService {
         reservation.cancel();
         reservationDao.save(reservation);
     }
+
+    /**
+     * Il feed «prossime prenotazioni» del dashboard (07a): solo le proprie, future e CONFIRMED,
+     * ordinate per data/ora. «Oggi» dal server (mai dal client) per definire il confine future.
+     */
+    @Transactional(readOnly = true)
+    public List<Reservation> findUpcomingReservations(Member requester) {
+        return reservationDao.findUpcomingByOwner(requester.getId(), LocalDate.now());
+    }
 }

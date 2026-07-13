@@ -56,6 +56,17 @@ public class ReservationController {
         return reservationService.findOwnReservations(currentMember(principal));
     }
 
+    /**
+     * Il feed «prossime prenotazioni» del dashboard (07a): solo le proprie, future e CONFIRMED,
+     * ordinate per data/ora. La {@code Detail} espone anche il coach del corso (firstName/lastName),
+     * necessario alla card dashboard e assente dalla view base.
+     */
+    @GetMapping("/reservation/upcoming")
+    @JsonView(ReservationView.Detail.class)
+    public List<Reservation> getUpcomingReservations(@AuthenticationPrincipal AppUserDetails principal) {
+        return reservationService.findUpcomingReservations(currentMember(principal));
+    }
+
     @GetMapping("/reservation/{courseId}/{dogId}")
     @JsonView(ReservationView.Detail.class)
     public ResponseEntity<Reservation> getReservation(@PathVariable int courseId, @PathVariable int dogId) {
