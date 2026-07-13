@@ -314,13 +314,7 @@ class ReservationControllerTest {
         // Una CONFIRMED via API...
         book(tokenA, courseConfirmed.getId(), dog).andExpect(status().isCreated());
         // ...e una CANCELLED inserita direttamente (l'annullamento e del ticket 06).
-        Reservation cancelled = new Reservation();
-        cancelled.setId(new Reservation.Key(courseCancelled.getId(), dog));
-        cancelled.setCourse(courseDao.findById(courseCancelled.getId()).orElseThrow());
-        cancelled.setDog(dogDaoFind(dog));
-        cancelled.setReservationStatus(ReservationStatus.CANCELLED);
-        cancelled.setMadeAt(LocalDateTime.now());
-        reservationDao.save(cancelled);
+        insertReservation(courseCancelled.getId(), dog, ReservationStatus.CANCELLED);
 
         // Prenotazione di un altro proprietario: non deve comparire per A.
         Course courseOfB = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
@@ -334,6 +328,56 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$[?(@.reservationStatus == 'CANCELLED')]").exists())
                 .andExpect(jsonPath("$[0].course.id").exists())
                 .andExpect(jsonPath("$[0].dog.name").exists());
+    }
+
+    // ---- GET delle prossime prenotazioni (07a) ----
+
+    @Test
+    void get_upcoming_returns_only_future_confirmed_ordered() throws Exception {
+        int dog = createDog(tokenA, "Nala", "2022-01-01");
+
+        // Due future CONFIRMED create fuori ordine (la piu lontana prima): il feed le riordina.
+        // La piu vicina e datata *oggi*: verifica il confine inclusivo `date >= oggi`.
+        Course later = course(adultType(), CourseStatus.OPEN, LocalDate.now().plusMonths(2), 5);
+        Course sooner = course(adultType(), CourseStatus.OPEN, LocalDate.now(), 5);
+        book(tokenA, later.getId(), dog).andExpect(status().isCreated());
+        book(tokenA, sooner.getId(), dog).andExpect(status().isCreated());
+
+        // Una passata CONFIRMED e una futura CANCELLED: inserite dirette, entrambe fuori dal feed.
+        Course pastCourse = course(adultType(), CourseStatus.OPEN, LocalDate.now().minusDays(1), 5);
+        insertReservation(pastCourse.getId(), dog, ReservationStatus.CONFIRMED);
+        Course cancelledCourse = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        insertReservation(cancelledCourse.getId(), dog, ReservationStatus.CANCELLED);
+
+        mockMvc.perform(get("/reservation/upcoming").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                // ordinate per data crescente: prima la seance piu vicina.
+                .andExpect(jsonPath("$[0].id.courseId").value(sooner.getId()))
+                .andExpect(jsonPath("$[1].id.courseId").value(later.getId()))
+                .andExpect(jsonPath("$[?(@.reservationStatus != 'CONFIRMED')]").doesNotExist())
+                // ogni elemento porta i dati per la card dashboard.
+                .andExpect(jsonPath("$[0].course.id").value(sooner.getId()))
+                .andExpect(jsonPath("$[0].course.date").exists())
+                .andExpect(jsonPath("$[0].course.startTime").exists())
+                .andExpect(jsonPath("$[0].course.endTime").exists())
+                .andExpect(jsonPath("$[0].course.courseType.name").value("Type"))
+                .andExpect(jsonPath("$[0].course.coach.firstName").value("Sophie"))
+                .andExpect(jsonPath("$[0].course.coach.lastName").value("Martin"))
+                .andExpect(jsonPath("$[0].dog.id").value(dog))
+                .andExpect(jsonPath("$[0].dog.name").value("Nala"));
+    }
+
+    @Test
+    void get_upcoming_excludes_other_owners() throws Exception {
+        // B ha una futura CONFIRMED: non deve comparire nel feed di A.
+        Course courseOfB = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+        book(tokenB, courseOfB.getId(), dogOfB).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/reservation/upcoming").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     // ---- autenticazione ----
@@ -355,7 +399,24 @@ class ReservationControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void get_upcoming_without_token_is_unauthorized() throws Exception {
+        mockMvc.perform(get("/reservation/upcoming"))
+                .andExpect(status().isUnauthorized());
+    }
+
     private Dog dogDaoFind(int id) {
         return dogDao.findById(id).orElseThrow();
+    }
+
+    /** Inserisce una prenotazione in uno stato dato, bypassando la policy (per casi passati/annullati). */
+    private void insertReservation(int courseId, int dogId, ReservationStatus status) {
+        Reservation reservation = new Reservation();
+        reservation.setId(new Reservation.Key(courseId, dogId));
+        reservation.setCourse(courseDao.findById(courseId).orElseThrow());
+        reservation.setDog(dogDaoFind(dogId));
+        reservation.setReservationStatus(status);
+        reservation.setMadeAt(LocalDateTime.now());
+        reservationDao.save(reservation);
     }
 }

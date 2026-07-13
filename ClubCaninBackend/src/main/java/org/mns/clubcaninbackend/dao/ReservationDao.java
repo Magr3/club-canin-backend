@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface ReservationDao extends JpaRepository<Reservation, Reservation.Key> {
@@ -43,4 +44,19 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             ORDER BY r.course.date, r.course.startTime
             """)
     List<Reservation> findByOwner(@Param("ownerId") Integer ownerId);
+
+    /**
+     * Le sole prossime prenotazioni del proprietario per il dashboard (07a): future
+     * ({@code course.date >= today}) e <b>CONFIRMED</b>, ordinate per data/ora crescente.
+     * Sottoinsieme filtrato di {@link #findByOwner}: le annullate e le passate non compaiono.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            WHERE r.dog.owner.id = :ownerId
+              AND r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
+              AND r.course.date >= :today
+            ORDER BY r.course.date, r.course.startTime
+            """)
+    List<Reservation> findUpcomingByOwner(@Param("ownerId") Integer ownerId,
+                                          @Param("today") LocalDate today);
 }
