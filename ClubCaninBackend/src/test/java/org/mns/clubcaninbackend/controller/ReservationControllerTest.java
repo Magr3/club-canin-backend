@@ -170,6 +170,11 @@ class ReservationControllerTest {
                 .header("Authorization", "Bearer " + token));
     }
 
+    private ResultActions getSingle(String token, int courseId, int dogId) throws Exception {
+        return mockMvc.perform(get("/reservation/%d/%d".formatted(courseId, dogId))
+                .header("Authorization", "Bearer " + token));
+    }
+
     private LocalDate futureDate() {
         return LocalDate.now().plusMonths(2);
     }
@@ -384,6 +389,45 @@ class ReservationControllerTest {
         mockMvc.perform(get("/reservation/upcoming").header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    // ---- GET di una singola prenotazione (scoping per proprietario, anti-IDOR) ----
+
+    @Test
+    void get_single_own_reservation_returns_200() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        getSingle(tokenA, course.getId(), dog)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id.courseId").value(course.getId()))
+                .andExpect(jsonPath("$.id.dogId").value(dog))
+                .andExpect(jsonPath("$.reservationStatus").value("CONFIRMED"));
+    }
+
+    @Test
+    void get_single_reservation_of_another_owner_returns_403() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+        book(tokenB, course.getId(), dogOfB).andExpect(status().isCreated());
+
+        // A tenta di leggere la prenotazione di B (anti-IDOR): 403, non 404.
+        getSingle(tokenA, course.getId(), dogOfB).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void get_single_nonexistent_reservation_returns_404() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna prenotazione creata
+
+        getSingle(tokenA, course.getId(), dog).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void get_single_reservation_without_token_is_unauthorized() throws Exception {
+        mockMvc.perform(get("/reservation/1/1"))
+                .andExpect(status().isUnauthorized());
     }
 
     // ---- autenticazione ----
