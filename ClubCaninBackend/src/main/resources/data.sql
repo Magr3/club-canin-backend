@@ -83,14 +83,14 @@ INSERT INTO course_type (name, description, age_min, age_max, image) VALUES
     ('Adulte', 'Perfectionnement et parcours pour chiens adultes (plus de 24 mois), prerequis d''obeissance exiges', 24, NULL, 'dogs/alex-hay-vvyyy7hyEwA-unsplash.webp');
 
 -- Seances (course). id = ordine di insert. Date RELATIVE a CURRENT_DATE.
--- Future OPEN con posti liberi (1-4), piena (5), FULL/non-OPEN (6), quasi piena (7), passate (8-9).
+-- Future OPEN con posti liberi (1-4), piena (5), annullata/non-OPEN (6), quasi piena (7), passate (8-9).
 INSERT INTO course (date, course_status, min_participants, max_participants, start_time, end_time, coach_id, course_type_id) VALUES
     ((CURRENT_DATE + INTERVAL '60 days')::date, 'OPEN', 2, 8, '09:00', '10:00', 9, 1),   -- 1: Ecole du chiot, posti liberi (Filou gia CONFIRMED -> duplicato; Nino puo prenotare)
     ((CURRENT_DATE + INTERVAL '61 days')::date, 'OPEN', 2, 6, '10:30', '11:30', 10, 2),  -- 2: Education de base, posti liberi
     ((CURRENT_DATE + INTERVAL '62 days')::date, 'OPEN', 2, 8, '14:00', '15:30', 11, 3),  -- 3: Education intermediaire, posti liberi
     ((CURRENT_DATE + INTERVAL '63 days')::date, 'OPEN', 2, 8, '16:00', '17:00', 12, 4),  -- 4: Adulte (requiredSkills) -> caso 8: Max ok, Rex no
     ((CURRENT_DATE + INTERVAL '65 days')::date, 'OPEN', 2, 3, '09:00', '10:00', 12, 4),  -- 5: Adulte, PIENA (3 CONFIRMED == max, status OPEN)
-    ((CURRENT_DATE + INTERVAL '67 days')::date, 'FULL', 2, 4, '11:00', '12:00', 9, 4),   -- 6: Adulte, status non OPEN (FULL)
+    ((CURRENT_DATE + INTERVAL '67 days')::date, 'CANCELLED', 2, 4, '11:00', '12:00', 9, 4),   -- 6: Adulte, status non OPEN (CANCELLED)
     ((CURRENT_DATE + INTERVAL '70 days')::date, 'OPEN', 2, 4, '14:00', '15:00', 12, 4),  -- 7: Adulte, quasi piena (3 CONFIRMED, 1 libero)
     ((CURRENT_DATE - INTERVAL '90 days')::date, 'COMPLETED', 2, 8, '09:00', '10:00', 9, 1), -- 8: PASSATA (+ status non OPEN)
     ((CURRENT_DATE - INTERVAL '60 days')::date, 'CANCELLED', 2, 6, '09:00', '10:30', 10, 2); -- 9: passata e annullata
@@ -104,8 +104,8 @@ INSERT INTO reservation (course_id, dog_id, reservation_status, made_at, comment
     (5, 6,  'CONFIRMED', CURRENT_DATE - INTERVAL '10 days' + INTERVAL '8 hours', NULL),           -- seance 5 piena: 3/3 (orari sfalsati -> ordine deterministico)
     (5, 7,  'CONFIRMED', CURRENT_DATE - INTERVAL '10 days' + INTERVAL '8 hours 10 minutes', NULL),
     (5, 8,  'CONFIRMED', CURRENT_DATE - INTERVAL '10 days' + INTERVAL '8 hours 20 minutes', NULL),
-    (6, 3,  'CONFIRMED', CURRENT_DATE - INTERVAL '9 days' + INTERVAL '8 hours', NULL),            -- seance 6 (status FULL)
-    (6, 2,  'CONFIRMED', CURRENT_DATE - INTERVAL '9 days' + INTERVAL '8 hours 10 minutes', NULL),
+    (6, 3,  'CANCELLED', CURRENT_DATE - INTERVAL '9 days' + INTERVAL '8 hours', NULL),            -- seance 6 (status CANCELLED): iscrizioni annullate col corso
+    (6, 2,  'CANCELLED', CURRENT_DATE - INTERVAL '9 days' + INTERVAL '8 hours 10 minutes', NULL),
     (7, 1,  'CONFIRMED', CURRENT_DATE - INTERVAL '8 days' + INTERVAL '8 hours', NULL),            -- seance 7 quasi piena: 3/4
     (7, 4,  'CONFIRMED', CURRENT_DATE - INTERVAL '8 days' + INTERVAL '8 hours 10 minutes', NULL),
     (7, 9,  'CONFIRMED', CURRENT_DATE - INTERVAL '8 days' + INTERVAL '8 hours 20 minutes', NULL),
@@ -161,7 +161,7 @@ INSERT INTO message (content, is_read, sent_at, sender_id, receiver_id) VALUES
 --  3. Cane non di proprieta: dog 11 (owner 1) prenotato da un altro member (owner != caller).
 --  4. Duplicato           : Filou (id 11) gia CONFIRMED su seance 1 -> ritentare la stessa.
 --  5. Seance passata      : seance 8 (CURRENT_DATE - 90 gg) e seance 9 (CURRENT_DATE - 60 gg), < OGGI.
---  6. Seance non OPEN     : seance 6 (FULL), seance 8 (COMPLETED), seance 9 (CANCELLED).
+--  6. Seance non OPEN     : seance 6 (CANCELLED), seance 8 (COMPLETED), seance 9 (CANCELLED).
 --  7. Socio non ACTIVE    : Rocky (id 5, owner 4 SUSPENDED) o Bruno (id 10, owner 8 BANNED) su seance 4
 --                           (Adulte OPEN/libera; entrambi adulti e con tutte le skill -> unico motivo = stato socio).
 --  8. requiredSkills manc.: seance 4 (Adulte, richiede 1,2,3). Rex (id 1) manca Rappel -> KO;

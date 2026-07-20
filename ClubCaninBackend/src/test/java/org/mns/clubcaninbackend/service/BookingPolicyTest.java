@@ -93,7 +93,7 @@ class BookingPolicyTest {
     @Test
     void course_not_open_is_rejected() {
         validScenario();
-        course.setCourseStatus(CourseStatus.FULL);
+        course.setCourseStatus(CourseStatus.CANCELLED);
         assertThat(evaluate()).contains(BookingRejectionReason.COURSE_NOT_OPEN);
     }
 
