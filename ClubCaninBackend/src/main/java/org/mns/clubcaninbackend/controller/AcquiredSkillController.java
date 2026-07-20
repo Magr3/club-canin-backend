@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.controller;
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.AcquiredSkillDao;
 import org.mns.clubcaninbackend.model.AcquiredSkill;
+import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.view.AcquiredSkillView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,7 @@ public class AcquiredSkillController {
     }
 
     @PostMapping("/acquired-skill")
+    @IsAdmin
     @JsonView(AcquiredSkillView.class)
     public ResponseEntity<AcquiredSkill> createAcquiredSkill(@RequestBody @Validated(AcquiredSkill.OnCreate.class) AcquiredSkill acquiredSkillToInsert) {
         AcquiredSkill.Key key = new AcquiredSkill.Key(
@@ -61,6 +63,7 @@ public class AcquiredSkillController {
     }
 
     @DeleteMapping("/acquired-skill/{dogId}/{skillId}")
+    @IsAdmin
     public ResponseEntity<Void> deleteAcquiredSkill(@PathVariable int dogId, @PathVariable int skillId) {
         AcquiredSkill.Key key = new AcquiredSkill.Key(dogId, skillId);
         Optional<AcquiredSkill> optionalAcquiredSkill = acquiredSkillDao.findById(key);
@@ -74,6 +77,7 @@ public class AcquiredSkillController {
     }
 
     @PutMapping("/acquired-skill/{dogId}/{skillId}")
+    @IsAdmin
     public ResponseEntity<Void> updateAcquiredSkill(@PathVariable int dogId, @PathVariable int skillId, @RequestBody @Validated(AcquiredSkill.OnUpdate.class) AcquiredSkill acquiredSkillToUpdate) {
         AcquiredSkill.Key key = new AcquiredSkill.Key(dogId, skillId);
         Optional<AcquiredSkill> optionalAcquiredSkill = acquiredSkillDao.findById(key);

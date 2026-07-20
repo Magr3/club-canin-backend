@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.controller;
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.BreedDao;
 import org.mns.clubcaninbackend.model.Breed;
+import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.view.BreedView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,7 @@ public class BreedController {
     }
 
     @PostMapping("/breed")
+    @IsAdmin
     @JsonView(BreedView.class)
     public ResponseEntity<Breed> createBreed(@RequestBody @Valid Breed breedToInsert) {
         breedToInsert.setId(null);
@@ -51,6 +53,7 @@ public class BreedController {
     }
 
     @DeleteMapping("/breed/{id}")
+    @IsAdmin
     public ResponseEntity<Void> deleteBreed(@PathVariable int id) {
         Optional<Breed> optionalBreed = breedDao.findById(id);
 
@@ -62,6 +65,7 @@ public class BreedController {
     }
 
     @PutMapping("/breed/{id}")
+    @IsAdmin
     public ResponseEntity<Void> updateBreed(@PathVariable int id, @RequestBody @Valid Breed breedToUpdate) {
         Optional<Breed> optionalBreed = breedDao.findById(id);
 
