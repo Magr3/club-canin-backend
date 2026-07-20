@@ -94,6 +94,18 @@ public class ReservationService {
     }
 
     /**
+     * Legge una singola prenotazione, solo se appartiene al {@code requester} (anti-IDOR): la
+     * prenotazione appartiene al proprietario del cane, mai dedotto dal path.
+     *
+     * @throws ResponseStatusException 404 se la prenotazione non esiste;
+     *                                 403 se non appartiene al {@code requester}
+     */
+    @Transactional(readOnly = true)
+    public Reservation findOwnReservation(Integer courseId, Integer dogId, Member requester) {
+        return loadOwnReservation(courseId, dogId, requester);
+    }
+
+    /**
      * Annulla una propria prenotazione (verbo di dominio: transizione a CANCELLED, non DELETE
      * fisica). Il posto si libera perche i posti occupati contano solo le CONFIRMED. Idempotente:
      * annullare una gia CANCELLED e un no-op.
@@ -103,17 +115,28 @@ public class ReservationService {
      */
     @Transactional
     public void cancel(Integer courseId, Integer dogId, Member requester) {
+        Reservation reservation = loadOwnReservation(courseId, dogId, requester);
+        reservation.cancel();
+        reservationDao.save(reservation);
+    }
+
+    /**
+     * Carica una prenotazione applicando l'anti-IDOR in un solo punto: la prenotazione appartiene
+     * al proprietario del cane (dal token), mai dedotto dal path.
+     *
+     * @throws ResponseStatusException 404 se la prenotazione non esiste;
+     *                                 403 se non appartiene al {@code requester}
+     */
+    private Reservation loadOwnReservation(Integer courseId, Integer dogId, Member requester) {
         Reservation.Key key = new Reservation.Key(courseId, dogId);
         Reservation reservation = reservationDao.findById(key)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable."));
 
-        // Proprieta dal token (mai dal path): la prenotazione appartiene al proprietario del cane.
         if (!reservation.getDog().isOwnedBy(requester)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
-        reservation.cancel();
-        reservationDao.save(reservation);
+        return reservation;
     }
 
     /**
