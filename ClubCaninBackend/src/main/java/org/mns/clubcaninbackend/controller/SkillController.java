@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.controller;
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.SkillDao;
 import org.mns.clubcaninbackend.model.Skill;
+import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.view.SkillView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,7 @@ public class SkillController {
     }
 
     @PostMapping("/skill")
+    @IsAdmin
     @JsonView(SkillView.class)
     public ResponseEntity<Skill> createSkill(@RequestBody @Valid Skill skillToInsert) {
         skillToInsert.setId(null);
@@ -51,6 +53,7 @@ public class SkillController {
     }
 
     @DeleteMapping("/skill/{id}")
+    @IsAdmin
     public ResponseEntity<Void> deleteSkill(@PathVariable int id) {
         Optional<Skill> optionalSkill = skillDao.findById(id);
 
@@ -62,6 +65,7 @@ public class SkillController {
     }
 
     @PutMapping("/skill/{id}")
+    @IsAdmin
     public ResponseEntity<Void> updateSkill(@PathVariable int id, @RequestBody @Valid Skill skillToUpdate) {
         Optional<Skill> optionalSkill = skillDao.findById(id);
 

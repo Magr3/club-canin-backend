@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.controller;
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.model.AppUser;
+import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import java.util.Optional;
 
 @RestController
 @CrossOrigin
+@IsAdmin
 public class AppUserController {
 
     protected AppUserDao appUserDao;

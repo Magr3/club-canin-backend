@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.controller;
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.CourseTypeDao;
 import org.mns.clubcaninbackend.model.CourseType;
+import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.view.CourseTypeView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,7 @@ public class CourseTypeController {
 
 
     @PostMapping("/course-type")
+    @IsAdmin
     @JsonView(CourseTypeView.Detail.class)
     public ResponseEntity<CourseType> createCourseType(@RequestBody @Valid CourseType courseTypeToInsert) {
         courseTypeToInsert.setId(null);
@@ -52,6 +54,7 @@ public class CourseTypeController {
     }
 
     @DeleteMapping("/course-type/{id}")
+    @IsAdmin
     public ResponseEntity<Void> deleteCourseType(@PathVariable int id) {
         Optional<CourseType> optionalCourseType = courseTypeDao.findById(id);
 
@@ -63,6 +66,7 @@ public class CourseTypeController {
     }
 
     @PutMapping("/course-type/{id}")
+    @IsAdmin
     public ResponseEntity<Void> updateCourseType(@PathVariable int id, @RequestBody @Valid CourseType courseTypeToUpdate) {
         Optional<CourseType> optionalCourseType = courseTypeDao.findById(id);
 
