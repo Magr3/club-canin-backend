@@ -6,16 +6,22 @@ import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.MessageThread;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit test puri (niente Spring, niente DB) della regola d'accesso della messaggistica:
- * <b>matrice destinatari</b> + canonicita' admin ({@link MessagePolicy#evaluateStart}) e
- * <b>partecipazione</b> ({@link MessagePolicy#evaluateAccess}). Ogni test isola un caso.
+ * <b>matrice destinatari</b> + canonicita' admin + <b>B1</b> (scoping coach in apertura)
+ * ({@link MessagePolicy#evaluateStart}) e <b>partecipazione</b> ({@link MessagePolicy#evaluateAccess}).
+ * Ogni test isola un caso.
  */
 class MessagePolicyTest {
 
     private static final int CANONICAL_ADMIN_ID = 100;
+
+    /** Nessun allievo raggiungibile: passato quando il caller non e' coach (fatto ignorato dalla matrice). */
+    private static final Set<Integer> NO_PUPILS = Set.of();
 
     private final MessagePolicy policy = new MessagePolicy();
 
@@ -54,52 +60,68 @@ class MessagePolicyTest {
 
     @Test
     void member_to_coach_is_allowed() {
-        assertThat(policy.evaluateStart(member(1), coach(2), CANONICAL_ADMIN_ID)).isEmpty();
+        assertThat(policy.evaluateStart(member(1), coach(2), CANONICAL_ADMIN_ID, NO_PUPILS)).isEmpty();
     }
 
     @Test
     void member_to_canonical_admin_is_allowed() {
-        assertThat(policy.evaluateStart(member(1), admin(CANONICAL_ADMIN_ID), CANONICAL_ADMIN_ID)).isEmpty();
+        assertThat(policy.evaluateStart(member(1), admin(CANONICAL_ADMIN_ID), CANONICAL_ADMIN_ID, NO_PUPILS))
+                .isEmpty();
     }
 
     @Test
     void member_to_other_member_is_rejected() {
-        assertThat(policy.evaluateStart(member(1), member(2), CANONICAL_ADMIN_ID))
+        assertThat(policy.evaluateStart(member(1), member(2), CANONICAL_ADMIN_ID, NO_PUPILS))
                 .contains(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
     }
 
     @Test
     void member_to_non_canonical_admin_is_rejected() {
-        assertThat(policy.evaluateStart(member(1), admin(101), CANONICAL_ADMIN_ID))
+        assertThat(policy.evaluateStart(member(1), admin(101), CANONICAL_ADMIN_ID, NO_PUPILS))
                 .contains(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
     }
 
     @Test
     void member_to_nonexistent_recipient_is_rejected() {
-        assertThat(policy.evaluateStart(member(1), null, CANONICAL_ADMIN_ID))
+        assertThat(policy.evaluateStart(member(1), null, CANONICAL_ADMIN_ID, NO_PUPILS))
                 .contains(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
     }
 
     @Test
     void anyone_to_self_is_rejected() {
         Coach c = coach(5);
-        assertThat(policy.evaluateStart(c, c, CANONICAL_ADMIN_ID))
+        assertThat(policy.evaluateStart(c, c, CANONICAL_ADMIN_ID, Set.of(5)))
                 .contains(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
     }
 
     @Test
-    void coach_to_member_is_allowed() {
-        assertThat(policy.evaluateStart(coach(1), member(2), CANONICAL_ADMIN_ID)).isEmpty();
+    void admin_to_member_is_allowed() {
+        assertThat(policy.evaluateStart(admin(CANONICAL_ADMIN_ID), member(2), CANONICAL_ADMIN_ID, NO_PUPILS))
+                .isEmpty();
+    }
+
+    // ---- evaluateStart: B1, scoping coach in apertura ----
+
+    @Test
+    void coach_to_own_pupil_is_allowed() {
+        assertThat(policy.evaluateStart(coach(1), member(2), CANONICAL_ADMIN_ID, Set.of(2))).isEmpty();
+    }
+
+    @Test
+    void coach_to_member_who_is_not_a_pupil_is_rejected() {
+        assertThat(policy.evaluateStart(coach(1), member(2), CANONICAL_ADMIN_ID, Set.of(7)))
+                .contains(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
     }
 
     @Test
     void coach_to_coach_is_allowed() {
-        assertThat(policy.evaluateStart(coach(1), coach(2), CANONICAL_ADMIN_ID)).isEmpty();
+        assertThat(policy.evaluateStart(coach(1), coach(2), CANONICAL_ADMIN_ID, NO_PUPILS)).isEmpty();
     }
 
     @Test
-    void admin_to_member_is_allowed() {
-        assertThat(policy.evaluateStart(admin(CANONICAL_ADMIN_ID), member(2), CANONICAL_ADMIN_ID)).isEmpty();
+    void coach_to_canonical_admin_is_allowed() {
+        assertThat(policy.evaluateStart(coach(1), admin(CANONICAL_ADMIN_ID), CANONICAL_ADMIN_ID, NO_PUPILS))
+                .isEmpty();
     }
 
     // ---- evaluateAccess: partecipazione ----

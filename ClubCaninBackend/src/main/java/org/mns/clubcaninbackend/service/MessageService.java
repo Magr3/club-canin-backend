@@ -9,6 +9,7 @@ import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.dto.ContactDto;
 import org.mns.clubcaninbackend.dto.InterlocutorDto;
 import org.mns.clubcaninbackend.dto.MessageDto;
+import org.mns.clubcaninbackend.dto.SentMessageDto;
 import org.mns.clubcaninbackend.dto.ThreadDetailDto;
 import org.mns.clubcaninbackend.dto.ThreadSummaryDto;
 import org.mns.clubcaninbackend.model.AppUser;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Orchestrazione della messaggistica a rubrica: rubrica ({@code GET /contacts}) filtrata dalla
@@ -61,9 +64,6 @@ public class MessageService {
         this.messagePolicy = messagePolicy;
         this.canonicalAdminEmail = canonicalAdminEmail;
     }
-
-    /** Esito dell'apertura: il dettaglio + se il thread e' stato creato ora (201) o gia' esisteva (200). */
-    public record OpenResult(ThreadDetailDto detail, boolean created) {}
 
     /**
      * La rubrica del chiamante, filtrata dalla matrice destinatari <b>+ RGPD</b>:
@@ -110,31 +110,43 @@ public class MessageService {
     }
 
     /**
-     * Inizia (get-or-create) una conversazione verso {@code recipientId}, secondo la matrice. La
-     * coppia e' memorizzata in ordine canonico per id; l'apertura segna il chiamante come letto.
+     * Invia il <b>primo</b> messaggio verso {@code recipientId} (A2, materializzazione differita):
+     * get-or-create della coppia (in ordine canonico per id) <b>+</b> salvataggio del messaggio in
+     * <b>un'unica transazione</b> — nessun thread e' mai salvato senza il suo messaggio. Sul ramo di
+     * creazione decide la matrice ({@link MessagePolicy#evaluateStart}, con B1); sul ramo esistente
+     * basta essere partecipante ({@link MessagePolicy#evaluateAccess}: il chiamante lo e' per
+     * costruzione, cosi non si ri-applica la matrice a una conversazione gia' aperta). Un destinatario
+     * inesistente ricade sul ramo creazione → {@code evaluateStart(..., null, ...)} → 403 prima di
+     * scrivere.
      */
     @Transactional
-    public OpenResult startThread(AppUser caller, Integer recipientId) {
+    public SentMessageDto sendToRecipient(AppUser caller, Integer recipientId, String content) {
         AppUser recipient = appUserDao.findById(recipientId).orElse(null);
         Integer canonicalAdminId = canonicalAdmin().map(AppUser::getId).orElse(null);
-        messagePolicy.evaluateStart(caller, recipient, canonicalAdminId)
-                .ifPresent(reason -> { throw new MessageException(reason); });
 
-        boolean callerIsLow = caller.getId() < recipient.getId();
-        AppUser low = callerIsLow ? caller : recipient;
-        AppUser high = callerIsLow ? recipient : caller;
+        // La coppia canonica esiste solo con un recipient valido; senza, si va dritti al ramo
+        // creazione (evaluateStart rifiuta un destinatario null prima di qualsiasi scrittura).
+        Optional<MessageThread> existing = recipient == null
+                ? Optional.empty()
+                : threadDao.findByUserLowAndUserHigh(low(caller, recipient), high(caller, recipient));
 
-        Optional<MessageThread> existing = threadDao.findByUserLowAndUserHigh(low, high);
-        boolean created = existing.isEmpty();
-        MessageThread thread = existing.orElseGet(() -> {
+        MessageThread thread;
+        if (existing.isPresent()) {
+            thread = existing.get();
+            messagePolicy.evaluateAccess(caller, thread)
+                    .ifPresent(reason -> { throw new MessageException(reason); });
+        } else {
+            messagePolicy.evaluateStart(caller, recipient, canonicalAdminId, reachableMemberIds(caller))
+                    .ifPresent(reason -> { throw new MessageException(reason); });
+            // recipient e' non-null qui: evaluateStart(null) avrebbe gia' lanciato l'eccezione.
             MessageThread fresh = new MessageThread();
-            fresh.setUserLow(low);
-            fresh.setUserHigh(high);
-            return fresh;
-        });
-        thread.bumpReadAt(caller, LocalDateTime.now());
-        thread = threadDao.save(thread);
-        return new OpenResult(toDetail(thread, caller), created);
+            fresh.setUserLow(low(caller, recipient));
+            fresh.setUserHigh(high(caller, recipient));
+            thread = threadDao.save(fresh);
+        }
+
+        Message message = appendMessage(thread, caller, content, LocalDateTime.now());
+        return new SentMessageDto(thread.getId(), toMessageDto(message, caller));
     }
 
     /** Legge una conversazione (solo se partecipante) e la segna come letta per il chiamante. */
@@ -148,28 +160,60 @@ public class MessageService {
         return toDetail(thread, me);
     }
 
-    /** Invia un messaggio in una conversazione (solo se partecipante). Mittente dal token. */
+    /** Invia un messaggio in una conversazione esistente (solo se partecipante). Mittente dal token. */
     @Transactional
     public MessageDto postMessage(AppUser me, Integer threadId, String content) {
         MessageThread thread = loadThread(threadId);
         messagePolicy.evaluateAccess(me, thread)
                 .ifPresent(reason -> { throw new MessageException(reason); });
+        Message message = appendMessage(thread, me, content, LocalDateTime.now());
+        return toMessageDto(message, me);
+    }
 
-        LocalDateTime now = LocalDateTime.now();
+    // ---- helper ----
+
+    /**
+     * Appende un messaggio al thread e ne aggiorna lo stato: {@code lastMessageAt} = ora e
+     * {@code lastReadAt} del mittente = ora (chi invia ha "letto" fino al proprio messaggio).
+     * Condiviso tra {@link #sendToRecipient} (primo messaggio) e {@link #postMessage} (successivi).
+     */
+    private Message appendMessage(MessageThread thread, AppUser sender, String content, LocalDateTime now) {
         Message message = new Message();
         message.setThread(thread);
-        message.setSender(me);
+        message.setSender(sender);
         message.setContent(content);
         message.setSentAt(now);
         message = messageDao.save(message);
 
         thread.setLastMessageAt(now);
-        thread.bumpReadAt(me, now); // chi invia ha "letto" fino al proprio messaggio
+        thread.bumpReadAt(sender, now);
         threadDao.save(thread);
-        return toMessageDto(message, me);
+        return message;
     }
 
-    // ---- helper ----
+    /**
+     * B1: gli id dei membres che il {@code caller} puo' contattare in apertura — i propri allievi
+     * (owner delle prenotazioni non annullate dei suoi corsi, stessa query della rubrica coach). Per
+     * gli altri ruoli e' irrilevante → {@code Set.of()} (la matrice non lo consulta).
+     */
+    private Set<Integer> reachableMemberIds(AppUser caller) {
+        if (UserRole.of(caller) != UserRole.COACH) {
+            return Set.of();
+        }
+        return reservationDao.findDistinctOwnersByCoach(caller.getId()).stream()
+                .map(AppUser::getId)
+                .collect(Collectors.toSet());
+    }
+
+    /** Il partecipante «low» della coppia (id minore): ordine canonico per la riga unica. */
+    private AppUser low(AppUser a, AppUser b) {
+        return a.getId() < b.getId() ? a : b;
+    }
+
+    /** Il partecipante «high» della coppia (id maggiore): ordine canonico per la riga unica. */
+    private AppUser high(AppUser a, AppUser b) {
+        return a.getId() < b.getId() ? b : a;
+    }
 
     private MessageThread loadThread(Integer threadId) {
         return threadDao.findById(threadId)

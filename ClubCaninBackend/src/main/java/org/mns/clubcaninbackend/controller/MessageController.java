@@ -3,8 +3,9 @@ package org.mns.clubcaninbackend.controller;
 import jakarta.validation.Valid;
 import org.mns.clubcaninbackend.dto.ContactDto;
 import org.mns.clubcaninbackend.dto.MessageDto;
+import org.mns.clubcaninbackend.dto.NewMessageRequest;
 import org.mns.clubcaninbackend.dto.SendMessageRequest;
-import org.mns.clubcaninbackend.dto.StartThreadRequest;
+import org.mns.clubcaninbackend.dto.SentMessageDto;
 import org.mns.clubcaninbackend.dto.ThreadDetailDto;
 import org.mns.clubcaninbackend.dto.ThreadSummaryDto;
 import org.mns.clubcaninbackend.security.AppUserDetails;
@@ -44,13 +45,16 @@ public class MessageController {
         return messageService.listThreads(principal.getAppUser());
     }
 
-    /** Inizia (get-or-create) una conversazione: 201 se creata, 200 se gia' esisteva. */
-    @PostMapping("/thread")
-    public ResponseEntity<ThreadDetailDto> startThread(@RequestBody @Valid StartThreadRequest request,
-                                                       @AuthenticationPrincipal AppUserDetails principal) {
-        MessageService.OpenResult result =
-                messageService.startThread(principal.getAppUser(), request.recipientId());
-        return new ResponseEntity<>(result.detail(), result.created() ? HttpStatus.CREATED : HttpStatus.OK);
+    /**
+     * Invio il <b>primo</b> messaggio verso un destinatario (A2): get-or-create della coppia +
+     * salvataggio del messaggio, atomici. Risponde 201 con {@code { threadId, message }}.
+     */
+    @PostMapping("/messages")
+    public ResponseEntity<SentMessageDto> sendMessage(@RequestBody @Valid NewMessageRequest request,
+                                                      @AuthenticationPrincipal AppUserDetails principal) {
+        SentMessageDto sent = messageService.sendToRecipient(
+                principal.getAppUser(), request.recipientId(), request.content());
+        return new ResponseEntity<>(sent, HttpStatus.CREATED);
     }
 
     /** Leggo una conversazione e la segno come letta (endpoint del polling). */

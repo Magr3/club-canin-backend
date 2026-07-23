@@ -112,37 +112,83 @@ class MessageControllerTest {
     }
 
     @Test
-    void member_can_start_and_reopen_thread_with_coach() throws Exception {
-        startThread(tokenMemberA, coach.getId())
+    void first_message_to_coach_creates_thread_then_reuses_it() throws Exception {
+        // A2: il primo messaggio materializza il thread e ritorna { threadId, message } con 201.
+        MvcResult first = sendToRecipient(tokenMemberA, coach.getId(), "Bonjour")
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.interlocutor.role").value("COACH"))
-                .andExpect(jsonPath("$.interlocutor.displayName").value("Sophie Martin"))
-                .andExpect(jsonPath("$.messages", hasSize(0)));
+                .andExpect(jsonPath("$.threadId").exists())
+                .andExpect(jsonPath("$.message.content").value("Bonjour"))
+                .andExpect(jsonPath("$.message.mine").value(true))
+                .andExpect(jsonPath("$.message.senderName").value("Jean Dupont"))
+                .andReturn();
+        int threadId = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("threadId").asInt();
 
-        // Idempotente: riaprire la stessa coppia restituisce lo stesso thread con 200.
-        startThread(tokenMemberA, coach.getId()).andExpect(status().isOk());
+        // Un secondo POST /messages alla stessa persona riusa lo stesso thread (get-or-create), sempre 201.
+        sendToRecipient(tokenMemberA, coach.getId(), "Rebonjour")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(threadId));
     }
 
     @Test
-    void member_cannot_start_thread_with_other_member() throws Exception {
-        startThread(tokenMemberA, memberB.getId())
+    void member_cannot_message_other_member_and_no_thread_is_created() throws Exception {
+        sendToRecipient(tokenMemberA, memberB.getId(), "Salut")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Vous ne pouvez pas contacter ce destinataire."));
+
+        // A2: nessun thread materializzato quando l'apertura e' rifiutata.
+        mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void member_cannot_message_non_canonical_admin() throws Exception {
+        sendToRecipient(tokenMemberA, secondaryAdmin.getId(), "Bonjour")
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Vous ne pouvez pas contacter ce destinataire."));
     }
 
     @Test
-    void member_cannot_start_thread_with_non_canonical_admin() throws Exception {
-        startThread(tokenMemberA, secondaryAdmin.getId())
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Vous ne pouvez pas contacter ce destinataire."));
-    }
-
-    @Test
-    void member_can_start_thread_with_canonical_admin() throws Exception {
-        startThread(tokenMemberA, canonicalAdmin.getId())
-                .andExpect(status().isCreated())
+    void member_can_message_canonical_admin_masked_as_administration() throws Exception {
+        int threadId = openThreadId(tokenMemberA, canonicalAdmin.getId());
+        mockMvc.perform(get("/thread/" + threadId).header("Authorization", "Bearer " + tokenMemberA))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.interlocutor.role").value("ADMIN"))
                 .andExpect(jsonPath("$.interlocutor.displayName").value("Club Canin (Administration)"));
+    }
+
+    @Test
+    void first_message_with_blank_content_is_bad_request() throws Exception {
+        mockMvc.perform(post("/messages")
+                        .header("Authorization", "Bearer " + tokenMemberA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"recipientId":%d,"content":"   "}""".formatted(coach.getId())))
+                .andExpect(status().isBadRequest());
+    }
+
+    // ---- B1: scoping coach in apertura, ma risposta libera (pre-inscription) ----
+
+    @Test
+    void coach_can_open_with_own_pupil_but_not_with_a_stranger() throws Exception {
+        enrol(memberA, coach, ReservationStatus.CONFIRMED); // memberA allievo del coach; memberB no.
+
+        sendToRecipient(tokenCoach, memberA.getId(), "Bonjour, rendez-vous demain.")
+                .andExpect(status().isCreated());
+        sendToRecipient(tokenCoach, memberB.getId(), "Bonjour")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Vous ne pouvez pas contacter ce destinataire."));
+    }
+
+    @Test
+    void coach_replies_in_thread_opened_by_a_non_pupil() throws Exception {
+        // Pre-inscription: memberB (non allievo) contatta il coach; il coach risponde comunque
+        // (evaluateAccess, non evaluateStart: B1 non tocca la risposta).
+        int threadId = openThreadId(tokenMemberB, coach.getId());
+        sendMessage(tokenCoach, threadId, "Bien sûr, venez à l'essai.")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mine").value(true));
     }
 
     // ---- rubrica coach ristretta (RGPD) ----
@@ -215,6 +261,7 @@ class MessageControllerTest {
 
     @Test
     void hasNew_flow_reflects_reads_and_ownership() throws Exception {
+        // openThreadId invia gia' un primo messaggio di memberA ("Bonjour"): thread letto per lui.
         int threadId = openThreadId(tokenMemberA, coach.getId());
 
         // Il coach scrive: per memberA il thread ha novita', l'ultimo messaggio non e' suo.
@@ -224,12 +271,15 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$[0].hasNew").value(true))
                 .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
 
-        // memberA apre il thread: novita' azzerata; vede il messaggio del coach come non suo.
+        // memberA apre il thread: novita' azzerata; il suo "Bonjour" e' mine, la risposta del coach no.
         mockMvc.perform(get("/thread/" + threadId).header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasNew").value(false))
-                .andExpect(jsonPath("$.messages[0].mine").value(false))
-                .andExpect(jsonPath("$.messages[0].senderName").value("Sophie Martin"));
+                .andExpect(jsonPath("$.messages", hasSize(2)))
+                .andExpect(jsonPath("$.messages[0].mine").value(true))
+                .andExpect(jsonPath("$.messages[0].senderName").value("Jean Dupont"))
+                .andExpect(jsonPath("$.messages[1].mine").value(false))
+                .andExpect(jsonPath("$.messages[1].senderName").value("Sophie Martin"));
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(jsonPath("$[0].hasNew").value(false));
 
@@ -243,17 +293,20 @@ class MessageControllerTest {
 
     // ---- helper ----
 
-    private ResultActions startThread(String token, int recipientId) throws Exception {
-        return mockMvc.perform(post("/thread")
+    /** Primo messaggio verso un destinatario ({@code POST /messages}, A2): get-or-create + salvataggio. */
+    private ResultActions sendToRecipient(String token, int recipientId, String content) throws Exception {
+        return mockMvc.perform(post("/messages")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"recipient":{"id":%d}}""".formatted(recipientId)));
+                .content(objectMapper.writeValueAsString(new NewBody(recipientId, content))));
     }
 
+    private record NewBody(Integer recipientId, String content) {}
+
+    /** Apre una conversazione con un primo messaggio e restituisce il {@code threadId} creato. */
     private int openThreadId(String token, int recipientId) throws Exception {
-        MvcResult result = startThread(token, recipientId).andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asInt();
+        MvcResult result = sendToRecipient(token, recipientId, "Bonjour").andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("threadId").asInt();
     }
 
     private ResultActions sendMessage(String token, int threadId, String content) throws Exception {

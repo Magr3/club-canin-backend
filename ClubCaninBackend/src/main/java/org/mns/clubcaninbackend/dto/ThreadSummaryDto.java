@@ -4,8 +4,8 @@ import java.time.LocalDateTime;
 
 /**
  * Una riga della lista conversazioni ({@code GET /thread}). {@code hasNew} e' derivato per chi
- * chiama; {@code lastMessageAt} e' {@code null} per una conversazione appena aperta senza messaggi
- * (allora {@code hasNew} e {@code lastMessageFromMe} sono {@code false}).
+ * chiama; {@code lastMessageFromMe} dice se l'ultimo messaggio e' suo. Con A2 (materializzazione
+ * differita) ogni thread ha &ge;1 messaggio, quindi {@code lastMessageAt} e' sempre valorizzato.
  */
 public record ThreadSummaryDto(
         Integer id,

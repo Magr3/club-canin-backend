@@ -5,6 +5,7 @@ import org.mns.clubcaninbackend.model.MessageThread;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * La <b>regola d'accesso</b> della messaggistica a rubrica, come componente metier <b>puro</b>
@@ -26,18 +27,23 @@ public class MessagePolicy {
     /**
      * Puo' {@code caller} iniziare una conversazione con {@code recipient}? Matrice destinatari:
      * <b>Membre</b> → Coach e Administration <b>canonica</b> (mai un altro Membre, mai il 2° admin);
-     * <b>Coach</b>/<b>Admin</b> → chiunque. {@code canonicalAdminId} e' l'id dell'admin canonico
-     * (puo' essere {@code null} se non configurato/presente: allora ogni admin e' non ammesso —
-     * fail-closed).
+     * <b>Coach</b> → in apertura <b>solo i propri allievi</b> (<b>B1</b>) + altri coach + Administration;
+     * <b>Admin</b> → chiunque. {@code canonicalAdminId} e' l'id dell'admin canonico (puo' essere
+     * {@code null} se non configurato/presente: allora ogni admin e' non ammesso — fail-closed).
+     * {@code callerReachableMemberIds} e' il 4° fatto (B1): gli id dei membres che il {@code caller}
+     * (se coach) puo' contattare — gli <b>stessi</b> allievi della rubrica; il service lo popola solo
+     * quando il caller e' coach, altrimenti passa {@code Set.of()} (ignorato per gli altri ruoli).
      */
     public Optional<MessageRejectionReason> evaluateStart(AppUser caller, AppUser recipient,
-                                                          Integer canonicalAdminId) {
+                                                          Integer canonicalAdminId,
+                                                          Set<Integer> callerReachableMemberIds) {
         // Destinatario inesistente o se stesso: rifiuto uniforme (anti-IDOR, non rivela l'esistenza).
         if (recipient == null || sameId(caller, recipient)) {
             return Optional.of(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
         }
-        if (UserRole.of(caller) == UserRole.MEMBER) {
-            UserRole recipientRole = UserRole.of(recipient);
+        UserRole callerRole = UserRole.of(caller);
+        UserRole recipientRole = UserRole.of(recipient);
+        if (callerRole == UserRole.MEMBER) {
             if (recipientRole == UserRole.MEMBER) {
                 return Optional.of(MessageRejectionReason.RECIPIENT_NOT_ALLOWED); // mai Membre↔Membre
             }
@@ -46,7 +52,12 @@ public class MessagePolicy {
             }
             // recipient COACH o ADMIN canonico → ammesso.
         }
-        // caller COACH o ADMIN → chiunque (self gia' escluso sopra).
+        // B1: un coach apre solo verso i propri allievi (coach→coach e coach→admin restano ammessi).
+        if (callerRole == UserRole.COACH && recipientRole == UserRole.MEMBER
+                && !callerReachableMemberIds.contains(recipient.getId())) {
+            return Optional.of(MessageRejectionReason.RECIPIENT_NOT_ALLOWED);
+        }
+        // caller ADMIN → chiunque; coach → coach/admin/proprio allievo (self gia' escluso sopra).
         return Optional.empty();
     }
 
