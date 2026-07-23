@@ -1,6 +1,5 @@
 package org.mns.clubcaninbackend.model;
 
-import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,10 +9,16 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.mns.clubcaninbackend.view.MessageView;
 
 import java.time.LocalDateTime;
 
+/**
+ * Un messaggio dentro un {@link MessageThread} (modello a rubrica). Immutabile: niente modifica
+ * ne' cancellazione. Il <b>mittente arriva sempre dal JWT</b>, mai dal body (anti-spoofing); il
+ * destinatario e' <b>implicito</b> ({@code thread.other(sender)}), percio' non e' un campo.
+ * Rispetto alla vecchia entita' scaffoldata sono stati <b>rimossi</b> {@code isRead} (sostituito da
+ * {@code lastReadAt} sul thread) e {@code receiver} (derivabile dall'altro partecipante).
+ */
 @Getter
 @Setter
 @AllArgsConstructor
@@ -22,40 +27,28 @@ import java.time.LocalDateTime;
 public class Message {
 
     public interface OnCreate {}
-    public interface OnUpdate {}
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @JsonView(MessageView.class)
     protected Integer id;
+
+    @NotNull(groups = OnCreate.class)
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "thread_id", nullable = false)
+    protected MessageThread thread;
+
+    @NotNull(groups = OnCreate.class)
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "sender_id", nullable = false)
+    protected AppUser sender;
 
     @NotBlank(groups = OnCreate.class)
     @Size(max = 2000, groups = OnCreate.class)
     @Column(nullable = false, length = 2000)
-    @JsonView(MessageView.class)
     protected String content;
-
-    @NotNull(groups = {OnCreate.class, OnUpdate.class})
-    @Column(name = "is_read", nullable = false)
-    @JsonView(MessageView.class)
-    protected Boolean isRead;
 
     @NotNull(groups = OnCreate.class)
     @PastOrPresent(groups = OnCreate.class)
     @Column(name = "sent_at", nullable = false)
-    @JsonView(MessageView.class)
     protected LocalDateTime sentAt;
-
-    @NotNull(groups = OnCreate.class)
-    @ManyToOne
-    @JoinColumn(name = "sender_id", nullable = false)
-    @JsonView(MessageView.class)
-    protected AppUser sender;
-
-    @NotNull(groups = OnCreate.class)
-    @ManyToOne
-    @JoinColumn(name = "receiver_id", nullable = false)
-    @JsonView(MessageView.class)
-    protected AppUser receiver;
-
 }
