@@ -86,7 +86,4 @@ public class AppUser {
     @OneToMany(mappedBy = "sender")
     protected List<Message> sentMessages = new ArrayList<>();
 
-    @OneToMany(mappedBy = "receiver")
-    protected List<Message> receivedMessages = new ArrayList<>();
-
 }
