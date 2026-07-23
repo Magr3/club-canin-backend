@@ -43,7 +43,10 @@ INSERT INTO coach (id) VALUES
     (11),
     (12);
 
--- 2 Admins (id 13-14, plain AppUser)
+-- 2 Admins (id 13-14, plain AppUser).
+-- Messagerie: 'admin@club.fr' est l'admin CANONIQUE (contact unique « Club Canin (Administration) »),
+-- resolu par la propriete messaging.canonical-admin-email. 'admin2@club.fr' reste un backup de login
+-- (boite admin partagee multi-admin = axe d'amelioration, hors scope).
 INSERT INTO app_user (first_name, last_name, email, phone_number, password, photo, registration_date, is_admin) VALUES
     ('Admin', 'Principal', 'admin@club.fr', '0600000001', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2023-01-01', true),
     ('Admin', 'Adjoint', 'admin2@club.fr', '0600000002', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2023-06-01', true);

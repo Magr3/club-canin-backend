@@ -1,5 +1,6 @@
 package org.mns.clubcaninbackend.dao;
 
+import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.model.ReservationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -59,4 +60,17 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     List<Reservation> findUpcomingByOwner(@Param("ownerId") Integer ownerId,
                                           @Param("today") LocalDate today);
+
+    /**
+     * I <b>membres dei corsi di un coach</b>: i proprietari (distinti) dei cani iscritti — con
+     * prenotazione <b>non annullata</b> — ai corsi tenuti dal coach. Base della rubrica del coach,
+     * ristretta per <b>minimisation des donnees (RGPD)</b>: un coach contatta i propri allievi,
+     * non l'intero club. Le prenotazioni {@code CANCELLED} non contano (l'allievo se n'e' andato).
+     */
+    @Query("""
+            SELECT DISTINCT r.dog.owner FROM Reservation r
+            WHERE r.course.coach.id = :coachId
+              AND r.reservationStatus <> org.mns.clubcaninbackend.model.ReservationStatus.CANCELLED
+            """)
+    List<Member> findDistinctOwnersByCoach(@Param("coachId") Integer coachId);
 }
