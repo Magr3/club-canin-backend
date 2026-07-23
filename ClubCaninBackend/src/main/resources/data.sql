@@ -148,14 +148,37 @@ INSERT INTO acquired_skill (dog_id, skill_id, coach_id, acquisition_date) VALUES
     (10, 2, 12, (CURRENT_DATE - INTERVAL '7 months')::date),
     (10, 3, 12, (CURRENT_DATE - INTERVAL '6 months')::date);
 
--- Messages
-INSERT INTO message (content, is_read, sent_at, sender_id, receiver_id) VALUES
-    ('Bonjour, est-ce que le cours pour chiot est adapte pour un chiot de 3 mois?', true, CURRENT_DATE - INTERVAL '7 days' + INTERVAL '10 hours', 1, 9),
-    ('Oui bien sur, l''Ecole du chiot est ouverte aux chiots des 2 mois.', true, CURRENT_DATE - INTERVAL '7 days' + INTERVAL '10 hours 30 minutes', 9, 1),
-    ('Merci beaucoup! Je vais inscrire Filou.', true, CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours', 1, 9),
-    ('Je dois annuler la reservation de Coco, elle est malade.', true, CURRENT_DATE - INTERVAL '6 days' + INTERVAL '8 hours', 5, 9),
-    ('Pas de probleme, bon retablissement a Coco!', false, CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours', 9, 5),
-    ('Bonjour coach, Rocky a un probleme aux articulations, faut-il adapter les exercices?', false, CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours', 4, 11);
+-- Messagerie a rubrica (08a): un thread per COPPIA canonica (user_low_id < user_high_id), materializzazione
+-- differita (A2 -> ogni thread ha >=1 messaggio). Le 3 conversazioni del seed sono tutte membre<->coach:
+-- la matrice destinatari e rispettata (mai membre<->membre). Gli id dei thread sono assegnati dall'IDENTITY
+-- nell'ordine d'inserimento (1,2,3) — come per course/reservation — e referenziati da message.thread_id.
+-- lastReadAt calibrati per la demo/soutenance: Mario (membre di smoke, id 1) ha il thread 1 con hasNew=true
+-- (ultimo messaggio dal coach, non ancora letto) -> pallino non-letto visibile in rubrica e card dashboard.
+INSERT INTO message_thread (user_low_id, user_high_id, low_last_read_at, high_last_read_at, last_message_at) VALUES
+    -- Thread 1: Mario (1, membre) <-> Sophie (9, coach). Dernier message du coach, NON lu par Mario -> hasNew=true cote Mario.
+    (1, 9,  CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours',
+            CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes',
+            CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes'),
+    -- Thread 2: Paolo (5, membre) <-> Sophie (9, coach). Reponse du coach pas encore lue par Paolo.
+    (5, 9,  CURRENT_DATE - INTERVAL '6 days' + INTERVAL '8 hours',
+            CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours',
+            CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours'),
+    -- Thread 3: Giulia (4, membre) <-> Marie (11, coach). Question en attente, coach pas encore lue.
+    (4, 11, CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours',
+            NULL,
+            CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours');
+
+INSERT INTO message (thread_id, sender_id, content, sent_at) VALUES
+    -- Thread 1 (Mario 1 <-> Sophie 9)
+    (1, 1, 'Bonjour, est-ce que le cours pour chiot est adapte pour un chiot de 3 mois?', CURRENT_DATE - INTERVAL '7 days' + INTERVAL '10 hours'),
+    (1, 9, 'Oui bien sur, l''Ecole du chiot est ouverte aux chiots des 2 mois.', CURRENT_DATE - INTERVAL '7 days' + INTERVAL '10 hours 30 minutes'),
+    (1, 1, 'Merci beaucoup! Je vais inscrire Filou.', CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours'),
+    (1, 9, 'N''hesitez pas si vous avez d''autres questions avant la premiere seance de Filou!', CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes'),
+    -- Thread 2 (Paolo 5 <-> Sophie 9)
+    (2, 5, 'Je dois annuler la reservation de Coco, elle est malade.', CURRENT_DATE - INTERVAL '6 days' + INTERVAL '8 hours'),
+    (2, 9, 'Pas de probleme, bon retablissement a Coco!', CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours'),
+    -- Thread 3 (Giulia 4 <-> Marie 11)
+    (3, 4, 'Bonjour coach, Rocky a un probleme aux articulations, faut-il adapter les exercices?', CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours');
 
 -- =====================================================================================
 -- MAPPATURA 8 casi di rifiuto (ticket 05a) -> seance/cane del seed:
