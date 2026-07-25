@@ -10,4 +10,6 @@ public interface AppUserDao extends JpaRepository<AppUser, Integer> {
     Optional<AppUser> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    long countByIsAdminTrue();
 }
