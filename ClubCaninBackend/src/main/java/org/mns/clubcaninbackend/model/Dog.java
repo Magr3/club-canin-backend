@@ -67,13 +67,15 @@ public class Dog {
     // Nessun @NotNull di bean-validation: l'owner e assegnato dal server (dal JWT), mai dal body;
     // la non-nullita e comunque garantita dal vincolo DB (nullable = false).
     @ManyToOne
-    @JoinColumn(name = "owner_id", nullable = false)
+    @JoinColumn(name = "owner_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_dog_owner"))
     @JsonView(DogView.class)
     protected Member owner;
 
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
-    @JoinColumn(name = "breed_id", nullable = false)
+    @JoinColumn(name = "breed_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_dog_breed"))
     @JsonView( {DogView.class, AppUserView.Detail.class})
     protected Breed breed;
 

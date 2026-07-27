@@ -31,11 +31,13 @@ public class MessageThread {
     protected Integer id;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "user_low_id", nullable = false)
+    @JoinColumn(name = "user_low_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_thread_user_low"))
     protected AppUser userLow;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "user_high_id", nullable = false)
+    @JoinColumn(name = "user_high_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_thread_user_high"))
     protected AppUser userHigh;
 
     @Column(name = "low_last_read_at")

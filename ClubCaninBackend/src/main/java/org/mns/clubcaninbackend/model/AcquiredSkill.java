@@ -38,20 +38,21 @@ public class AcquiredSkill {
     @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("dogId")
-    @JoinColumn(name = "dog_id")
+    @JoinColumn(name = "dog_id", foreignKey = @ForeignKey(name = "fk_acquired_skill_dog"))
     @JsonView(AcquiredSkillView.class)
     protected Dog dog;
 
     @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("skillId")
-    @JoinColumn(name = "skill_id")
+    @JoinColumn(name = "skill_id", foreignKey = @ForeignKey(name = "fk_acquired_skill_skill"))
     @JsonView(AcquiredSkillView.class)
     protected Skill skill;
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
-    @JoinColumn(name = "coach_id", nullable = false)
+    @JoinColumn(name = "coach_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_acquired_skill_coach"))
     @JsonView(AcquiredSkillView.class)
     protected Coach coach;
 
