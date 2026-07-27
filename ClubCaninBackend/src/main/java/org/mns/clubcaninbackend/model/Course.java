@@ -68,14 +68,16 @@ public class Course {
 
     @NotNull(groups = {OnCreate.class, OnUpdate.class})
     @ManyToOne
-    @JoinColumn(name = "coach_id", nullable = false)
+    @JoinColumn(name = "coach_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_course_coach"))
     @JsonView({CourseView.class, ReservationView.Detail.class})
     protected Coach coach;
 
     // Immutabile dopo la creazione: non validato in OnUpdate e sovrascritto nel controller
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
-    @JoinColumn(name = "course_type_id", nullable = false)
+    @JoinColumn(name = "course_type_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_course_course_type"))
     @JsonView({CourseView.class, ReservationView.class})
     protected CourseType courseType;
 

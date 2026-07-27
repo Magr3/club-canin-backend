@@ -63,7 +63,9 @@ public class CourseType {
     @JoinTable(
             name="course_type_skill",
             joinColumns = @JoinColumn(name = "course_type_id"),
-            inverseJoinColumns = @JoinColumn(name = "skill_id")
+            inverseJoinColumns = @JoinColumn(name = "skill_id"),
+            foreignKey = @ForeignKey(name = "fk_cts_course_type"),
+            inverseForeignKey = @ForeignKey(name = "fk_cts_skill")
     )
 
     @JsonView(CourseTypeView.Detail.class)

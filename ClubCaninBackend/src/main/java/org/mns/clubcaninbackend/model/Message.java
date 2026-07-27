@@ -34,12 +34,14 @@ public class Message {
 
     @NotNull(groups = OnCreate.class)
     @ManyToOne(optional = false)
-    @JoinColumn(name = "thread_id", nullable = false)
+    @JoinColumn(name = "thread_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_message_thread"))
     protected MessageThread thread;
 
     @NotNull(groups = OnCreate.class)
     @ManyToOne(optional = false)
-    @JoinColumn(name = "sender_id", nullable = false)
+    @JoinColumn(name = "sender_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_message_sender"))
     protected AppUser sender;
 
     @NotBlank(groups = OnCreate.class)

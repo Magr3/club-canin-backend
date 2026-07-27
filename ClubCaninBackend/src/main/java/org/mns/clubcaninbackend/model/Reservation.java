@@ -43,14 +43,14 @@ public class Reservation {
     @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("courseId")
-    @JoinColumn(name = "course_id")
+    @JoinColumn(name = "course_id", foreignKey = @ForeignKey(name = "fk_reservation_course"))
     @JsonView(ReservationView.class)
     protected Course course;
 
     @NotNull(groups = OnCreate.class)
     @ManyToOne
     @MapsId("dogId")
-    @JoinColumn(name = "dog_id")
+    @JoinColumn(name = "dog_id", foreignKey = @ForeignKey(name = "fk_reservation_dog"))
     @JsonView(ReservationView.class)
     protected Dog dog;
 
