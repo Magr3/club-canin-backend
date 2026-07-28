@@ -56,18 +56,6 @@ public class CourseController {
                 .toList();
     }
 
-    @GetMapping("/course/{id}")
-    @JsonView(CourseView.Detail.class)
-    public ResponseEntity<Course> getCourse(@PathVariable int id) {
-        Optional<Course> optionalCourse = courseDao.findById(id);
-
-        if (optionalCourse.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
-
-        return new ResponseEntity<>(optionalCourse.get(), HttpStatus.OK);
-    }
-
     @PostMapping("/course")
     @IsAdmin
     @JsonView(CourseView.Detail.class)

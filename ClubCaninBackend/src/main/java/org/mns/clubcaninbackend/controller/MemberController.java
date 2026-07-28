@@ -9,6 +9,7 @@ import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,10 +22,12 @@ import java.util.Optional;
 public class MemberController {
 
     protected MemberDao memberDao;
+    protected PasswordEncoder passwordEncoder;
 
     @Autowired
-    public MemberController(MemberDao memberDao) {
+    public MemberController(MemberDao memberDao, PasswordEncoder passwordEncoder) {
         this.memberDao = memberDao;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @GetMapping("/member/list")
@@ -50,6 +53,7 @@ public class MemberController {
     public ResponseEntity<Member> createMember(@RequestBody @Validated(AppUser.OnCreate.class) Member memberToInsert) {
         memberToInsert.setId(null);
         memberToInsert.setIsAdmin(false);
+        memberToInsert.setPassword(passwordEncoder.encode(memberToInsert.getPassword()));
         memberDao.save(memberToInsert);
         return new ResponseEntity<>(memberToInsert, HttpStatus.CREATED);
     }

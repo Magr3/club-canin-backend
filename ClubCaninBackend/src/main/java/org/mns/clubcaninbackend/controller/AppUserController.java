@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,14 +23,16 @@ import java.util.Optional;
 public class AppUserController {
 
     protected AppUserDao appUserDao;
+    protected PasswordEncoder passwordEncoder;
 
     /** Email dell'admin canonico (contatto messaggistica, ADR): questo account non e' eliminabile. */
     private final String canonicalAdminEmail;
 
     @Autowired
-    public AppUserController(AppUserDao appUserDao,
+    public AppUserController(AppUserDao appUserDao, PasswordEncoder passwordEncoder,
                              @Value("${messaging.canonical-admin-email}") String canonicalAdminEmail) {
         this.appUserDao = appUserDao;
+        this.passwordEncoder = passwordEncoder;
         this.canonicalAdminEmail = canonicalAdminEmail;
     }
 
@@ -56,6 +59,7 @@ public class AppUserController {
     public ResponseEntity<AppUser> createUser(@RequestBody @Validated(AppUser.OnCreate.class) AppUser userToInsert) {
         userToInsert.setId(null);
         userToInsert.setIsAdmin(false);
+        userToInsert.setPassword(passwordEncoder.encode(userToInsert.getPassword()));
         appUserDao.save(userToInsert);
         return new ResponseEntity<>(userToInsert, HttpStatus.CREATED);
     }
