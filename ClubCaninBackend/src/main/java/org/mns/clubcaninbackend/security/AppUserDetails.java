@@ -51,4 +51,14 @@ public class AppUserDetails implements UserDetails {
     public String getUsername() {
         return appUser.getEmail();
     }
+
+    /**
+     * Un compte banni est desactive : login refuse (DisabledException -> 401) et, cote JwtFilter,
+     * requete non authentifiee meme avec un jeton encore valide. La regle vit sur l'entite
+     * (AppUser.isBanned) : pas d'instanceof ici, le wrapper reste stupide.
+     */
+    @Override
+    public boolean isEnabled() {
+        return !appUser.isBanned();
+    }
 }

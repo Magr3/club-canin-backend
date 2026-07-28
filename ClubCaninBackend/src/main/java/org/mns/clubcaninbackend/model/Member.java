@@ -34,4 +34,11 @@ public class Member extends AppUser {
     @JsonView(AppUserView.Detail.class)
     protected List<Dog> dogs = new ArrayList<>();
 
+    /** Un membre BANNED est interdit d'authentification (cf. AppUserDetails.isEnabled). */
+    @Override
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isBanned() {
+        return memberStatus == MemberStatus.BANNED;
+    }
+
 }
