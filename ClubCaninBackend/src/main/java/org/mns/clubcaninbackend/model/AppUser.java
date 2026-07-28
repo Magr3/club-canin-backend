@@ -88,4 +88,15 @@ public class AppUser {
     @OneToMany(mappedBy = "sender")
     protected List<Message> sentMessages = new ArrayList<>();
 
+    /**
+     * Un compte banni ne peut plus s'authentifier (cf. {@code AppUserDetails.isEnabled}).
+     * Faux par defaut sur la base : seul un sous-type qui connait un statut de bannissement (Member)
+     * peut le rendre vrai. La regle de domaine vit ici, pas dans l'infrastructure de securite.
+     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "banned".
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isBanned() {
+        return false;
+    }
+
 }
