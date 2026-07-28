@@ -44,7 +44,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
-                                "/course/**", "/course-type/**", "/breed/**", "/skill/**")
+                                "/course/catalogue", "/course/list",
+                                "/course-type/**", "/breed/**", "/skill/**")
                         .permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html")
                         .permitAll()

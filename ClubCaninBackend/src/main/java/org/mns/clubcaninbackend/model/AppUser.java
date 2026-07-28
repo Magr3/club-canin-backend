@@ -1,6 +1,7 @@
 package org.mns.clubcaninbackend.model;
 
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
@@ -65,6 +66,7 @@ public class AppUser {
     @NotBlank(groups = {OnCreate.class})
     @Size(min = 8, groups = {OnCreate.class})
     @Column(nullable = false, length = 255)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     protected String password;
 
     @Size(max = 100, groups = {OnCreate.class, OnUpdate.class})

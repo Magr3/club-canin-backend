@@ -9,6 +9,7 @@ import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,10 +22,12 @@ import java.util.Optional;
 public class CoachController {
 
     protected CoachDao coachDao;
+    protected PasswordEncoder passwordEncoder;
 
     @Autowired
-    public CoachController(CoachDao coachDao) {
+    public CoachController(CoachDao coachDao, PasswordEncoder passwordEncoder) {
         this.coachDao = coachDao;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @GetMapping("/coach/list")
@@ -50,6 +53,7 @@ public class CoachController {
     public ResponseEntity<Coach> createCoach(@RequestBody @Validated(AppUser.OnCreate.class) Coach coachToInsert) {
         coachToInsert.setId(null);
         coachToInsert.setIsAdmin(false);
+        coachToInsert.setPassword(passwordEncoder.encode(coachToInsert.getPassword()));
         coachDao.save(coachToInsert);
         return new ResponseEntity<>(coachToInsert, HttpStatus.CREATED);
     }
