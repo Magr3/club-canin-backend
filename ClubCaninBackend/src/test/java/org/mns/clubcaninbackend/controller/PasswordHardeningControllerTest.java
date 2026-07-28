@@ -96,7 +96,7 @@ class PasswordHardeningControllerTest {
         appUserDao.save(admin);
         adminToken = login("admin@club.fr");
 
-        // Un corso col coach -> /course/list serializza coach nel sottografo.
+        // Un corso col coach -> /course/catalogue serializza il coach nel sottografo.
         CourseType adultType = new CourseType();
         adultType.setName("Adulte");
         adultType.setDescription("Cours pour chien adulte");
@@ -125,8 +125,8 @@ class PasswordHardeningControllerTest {
     // ---- canarino: "password" assente da ogni body che serializza un AppUser ----
 
     @Test
-    void course_list_body_has_no_password() throws Exception {
-        assertNoPassword(get("/course/list"));
+    void course_catalogue_body_has_no_password() throws Exception {
+        assertNoPassword(get("/course/catalogue"));
     }
 
     @Test
