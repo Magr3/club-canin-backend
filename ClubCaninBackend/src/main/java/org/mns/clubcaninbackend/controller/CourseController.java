@@ -32,12 +32,6 @@ public class CourseController {
         this.reservationDao = reservationDao;
     }
 
-    @GetMapping("/course/list")
-    @JsonView(CourseView.class)
-    public List<Course> getAllCourses() {
-        return courseDao.findAll();
-    }
-
     /**
      * Catalogo pubblico (nessun login): elenco delle seance in forma data-minimized, con
      * {@code freePlaces = maxParticipants - CONFIRMED} calcolato server-side. Non espone

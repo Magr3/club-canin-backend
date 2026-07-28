@@ -137,7 +137,7 @@ class AuthControllerTest {
 
     @Test
     void public_catalogue_read_is_allowed_without_token() throws Exception {
-        mockMvc.perform(get("/course/list"))
+        mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk());
     }
 }
