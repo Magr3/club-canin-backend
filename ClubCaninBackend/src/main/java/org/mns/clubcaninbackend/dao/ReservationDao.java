@@ -75,6 +75,22 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Member> findDistinctOwnersByCoach(@Param("coachId") Integer coachId);
 
     /**
+     * Vero se il cane {@code dogId} ha <b>effettivamente partecipato</b> ad almeno una séance del coach
+     * {@code coachId}: esiste una prenotazione <b>non annullata</b> ({@code <> CANCELLED}) su una
+     * {@code Course} con {@code course.coach == coach}. È la <b>verifica di partecipazione</b> che
+     * autorizza il coach a validare una competenza di quel cane (ticket 20): un coach valida solo cani
+     * che ha istruito, mai di séance altrui. Stessa nozione di partecipazione dei participants (19).
+     */
+    @Query("""
+            SELECT (COUNT(r) > 0) FROM Reservation r
+            WHERE r.dog.id = :dogId
+              AND r.course.coach.id = :coachId
+              AND r.reservationStatus <> org.mns.clubcaninbackend.model.ReservationStatus.CANCELLED
+            """)
+    boolean existsNonCancelledByDogAndCoach(@Param("dogId") Integer dogId,
+                                            @Param("coachId") Integer coachId);
+
+    /**
      * I partecipanti <b>CONFIRMED</b> di una séance, con cane + proprietario + razza caricati in una
      * sola query ({@code JOIN FETCH}, no N+1): base della scheda séance del coach (ticket 19). Le
      * {@code CANCELLED} non compaiono (il posto è stato liberato). Ordinate per nome del cane per un
