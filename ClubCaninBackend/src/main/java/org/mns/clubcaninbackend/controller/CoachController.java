@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.CoachDao;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
+import org.mns.clubcaninbackend.model.CoachStatus;
 import org.mns.clubcaninbackend.security.IsAdmin;
+import org.mns.clubcaninbackend.service.CoachLifecycleService;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -23,11 +25,14 @@ public class CoachController {
 
     protected CoachDao coachDao;
     protected PasswordEncoder passwordEncoder;
+    protected CoachLifecycleService coachLifecycleService;
 
     @Autowired
-    public CoachController(CoachDao coachDao, PasswordEncoder passwordEncoder) {
+    public CoachController(CoachDao coachDao, PasswordEncoder passwordEncoder,
+                           CoachLifecycleService coachLifecycleService) {
         this.coachDao = coachDao;
         this.passwordEncoder = passwordEncoder;
+        this.coachLifecycleService = coachLifecycleService;
     }
 
     @GetMapping("/coach/list")
@@ -53,6 +58,8 @@ public class CoachController {
     public ResponseEntity<Coach> createCoach(@RequestBody @Validated(AppUser.OnCreate.class) Coach coachToInsert) {
         coachToInsert.setId(null);
         coachToInsert.setIsAdmin(false);
+        // Un coach nasce sempre ACTIVE (come isAdmin=false): un eventuale valore nel body e' ignorato.
+        coachToInsert.setStatus(CoachStatus.ACTIVE);
         coachToInsert.setPassword(passwordEncoder.encode(coachToInsert.getPassword()));
         coachDao.save(coachToInsert);
         return new ResponseEntity<>(coachToInsert, HttpStatus.CREATED);
@@ -78,13 +85,20 @@ public class CoachController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
 
+        // previousStatus dal record DB prima di sovrascrivere: la disattivazione scatta sulla
+        // transizione (ACTIVE -> INACTIVE), non sullo stato finale. status arriva dal body ed e'
+        // l'unico punto di transizione del ciclo di vita del coach.
+        CoachStatus previousStatus = optionalCoach.get().getStatus();
+
         coachToUpdate.setId(id);
         coachToUpdate.setEmail(optionalCoach.get().getEmail());
         coachToUpdate.setPassword(optionalCoach.get().getPassword());
         coachToUpdate.setRegistrationDate(optionalCoach.get().getRegistrationDate());
         coachToUpdate.setIsAdmin(optionalCoach.get().getIsAdmin());
 
-        coachDao.save(coachToUpdate);
+        // La persistenza e la guardia della disattivazione (409 se seance a venir) vivono nel metier,
+        // nella stessa transazione, mai inline qui.
+        coachLifecycleService.applyStatusTransition(coachToUpdate, previousStatus);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 }

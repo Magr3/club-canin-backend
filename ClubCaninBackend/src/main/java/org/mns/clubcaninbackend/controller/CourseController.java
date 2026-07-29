@@ -5,8 +5,10 @@ import org.mns.clubcaninbackend.dao.CourseConfirmedCount;
 import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.dto.CatalogueItem;
+import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Course;
 import org.mns.clubcaninbackend.security.IsAdmin;
+import org.mns.clubcaninbackend.service.CoachLifecycleService;
 import org.mns.clubcaninbackend.view.CourseView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -25,11 +28,20 @@ public class CourseController {
 
     protected CourseDao courseDao;
     protected ReservationDao reservationDao;
+    protected CoachLifecycleService coachLifecycleService;
 
     @Autowired
-    public CourseController(CourseDao courseDao, ReservationDao reservationDao) {
+    public CourseController(CourseDao courseDao, ReservationDao reservationDao,
+                            CoachLifecycleService coachLifecycleService) {
         this.courseDao = courseDao;
         this.reservationDao = reservationDao;
+        this.coachLifecycleService = coachLifecycleService;
+    }
+
+    /** L'id del coach di destinazione dal corpo della richiesta, o null se assente. */
+    private static Integer coachIdOf(Course course) {
+        Coach coach = course.getCoach();
+        return coach == null ? null : coach.getId();
     }
 
     /**
@@ -55,6 +67,8 @@ public class CourseController {
     @JsonView(CourseView.Detail.class)
     public ResponseEntity<Course> createCourse(@RequestBody @Validated(Course.OnCreate.class) Course courseToInsert) {
         courseToInsert.setId(null);
+        // Un coach INACTIVE non e' assegnabile a una nuova seance (422): invariante server-side.
+        coachLifecycleService.assertAssignable(coachIdOf(courseToInsert));
         courseDao.save(courseToInsert);
         return new ResponseEntity<>(courseToInsert, HttpStatus.CREATED);
     }
@@ -79,6 +93,13 @@ public class CourseController {
 
         if (optionalCourse.isEmpty()) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+
+        // Guardia solo se il coach cambia davvero: un coach INACTIVE non e' assegnabile (422). Non si
+        // blocca l'editing di un corso storico che conserva il suo coach (poi divenuto INACTIVE).
+        Integer newCoachId = coachIdOf(courseToUpdate);
+        if (!Objects.equals(newCoachId, coachIdOf(optionalCourse.get()))) {
+            coachLifecycleService.assertAssignable(newCoachId);
         }
 
         courseToUpdate.setId(id);
