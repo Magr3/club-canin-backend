@@ -6,6 +6,7 @@ import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Dog;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.security.AppUserDetails;
+import org.mns.clubcaninbackend.security.IsActiveMember;
 import org.mns.clubcaninbackend.view.DogView;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -64,6 +65,7 @@ public class DogController {
     }
 
     @PostMapping("/dog")
+    @IsActiveMember
     @JsonView(DogView.Detail.class)
     public ResponseEntity<Dog> createDog(@RequestBody @Validated(Dog.OnCreate.class) Dog dogToInsert,
                                          @AuthenticationPrincipal AppUserDetails principal) {
@@ -74,6 +76,7 @@ public class DogController {
     }
 
     @PutMapping("/dog/{id}")
+    @IsActiveMember
     public ResponseEntity<Void> updateDog(@PathVariable int id,
                                           @RequestBody @Validated(Dog.OnUpdate.class) Dog dogToUpdate,
                                           @AuthenticationPrincipal AppUserDetails principal) {
@@ -96,6 +99,7 @@ public class DogController {
     }
 
     @DeleteMapping("/dog/{id}")
+    @IsActiveMember
     public ResponseEntity<Void> deleteDog(@PathVariable int id,
                                           @AuthenticationPrincipal AppUserDetails principal) {
         Member owner = currentOwner(principal);

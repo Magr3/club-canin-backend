@@ -9,6 +9,7 @@ import org.mns.clubcaninbackend.dao.CoachDao;
 import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.CourseTypeDao;
 import org.mns.clubcaninbackend.dao.DogDao;
+import org.mns.clubcaninbackend.dao.MemberDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Breed;
@@ -18,6 +19,7 @@ import org.mns.clubcaninbackend.model.CourseStatus;
 import org.mns.clubcaninbackend.model.CourseType;
 import org.mns.clubcaninbackend.model.Dog;
 import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.model.MemberStatus;
 import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.model.ReservationStatus;
 import org.mns.clubcaninbackend.model.Sex;
@@ -61,6 +63,7 @@ class MessageControllerTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired AppUserDao appUserDao;
     @Autowired CoachDao coachDao;
+    @Autowired MemberDao memberDao;
     @Autowired BreedDao breedDao;
     @Autowired DogDao dogDao;
     @Autowired CourseTypeDao courseTypeDao;
@@ -166,6 +169,29 @@ class MessageControllerTest {
                         .content("""
                                 {"recipientId":%d,"content":"   "}""".formatted(coach.getId())))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void suspended_member_can_still_message_the_administration() throws Exception {
+        // Eccezione unica del ticket 12: la messaggeria NON e' gateata (ne POST /messages, ne
+        // POST /thread/{id}/message). E' l'unico canale verso l'amministrazione — un suspendu deve
+        // poter contestare la sanzione / chiedere come rientrare.
+        memberA.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(memberA);
+
+        // Primo messaggio (POST /messages): apre il thread verso l'Administration -> 201.
+        MvcResult first = sendToRecipient(tokenMemberA, canonicalAdmin.getId(),
+                        "Bonjour, je conteste ma suspension.")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message.content").value("Bonjour, je conteste ma suspension."))
+                .andReturn();
+        int threadId = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("threadId").asInt();
+
+        // Risposta nel thread (POST /thread/{id}/message): anch'essa consentita al sospeso -> 201.
+        sendMessage(tokenMemberA, threadId, "Merci de me repondre.")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value("Merci de me repondre."));
     }
 
     // ---- B1: scoping coach in apertura, ma risposta libera (pre-inscription) ----

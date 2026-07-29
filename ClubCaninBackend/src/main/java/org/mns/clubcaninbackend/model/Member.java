@@ -41,4 +41,11 @@ public class Member extends AppUser {
         return memberStatus == MemberStatus.BANNED;
     }
 
+    /** Seul un membre ACTIVE peut ecrire : un suspendu (ou banni) ne passe pas le gate @IsActiveMember. */
+    @Override
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isActiveMember() {
+        return memberStatus == MemberStatus.ACTIVE;
+    }
+
 }

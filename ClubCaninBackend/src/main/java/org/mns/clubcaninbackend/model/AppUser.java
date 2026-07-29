@@ -99,4 +99,16 @@ public class AppUser {
         return false;
     }
 
+    /**
+     * Un membre actif peut ecrire (reserver, gerer ses chiens, modifier son profil, annuler) ;
+     * un suspendu ne peut que lire et ecrire a l'administration. Faux par defaut sur la base :
+     * seul un Member au statut ACTIVE le rend vrai (cf. {@code Member.isActiveMember}). Support de
+     * {@code @IsActiveMember} : la regle de domaine vit ici, pas dans l'infrastructure de securite.
+     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "activeMember".
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isActiveMember() {
+        return false;
+    }
+
 }

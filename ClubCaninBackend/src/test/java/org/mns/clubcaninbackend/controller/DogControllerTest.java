@@ -6,7 +6,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.dao.BreedDao;
+import org.mns.clubcaninbackend.dao.MemberDao;
 import org.mns.clubcaninbackend.model.Breed;
+import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.model.MemberStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,6 +48,9 @@ class DogControllerTest {
 
     @Autowired
     BreedDao breedDao;
+
+    @Autowired
+    MemberDao memberDao;
 
     private int breedId;
     private String tokenA;
@@ -179,5 +185,71 @@ class DogControllerTest {
     void dog_endpoint_without_token_is_unauthorized() throws Exception {
         mockMvc.perform(get("/dog"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ---- SUSPENDED: sola lettura (ticket 12) ----
+
+    /** Porta a SUSPENDED il membre dato (via DAO, bypassando la cascata del ticket 15). */
+    private void suspend(String email) {
+        Member member = (Member) appUserDao.findByEmail(email).orElseThrow();
+        member.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(member);
+    }
+
+    @Test
+    void active_member_can_create_dog_returns_201() throws Exception {
+        // Caso positivo che DISCRIMINA il gate: senza questo, se la SpEL "principal.appUser.activeMember"
+        // non si risolvesse, @PreAuthorize negherebbe e tutti i "SUSPENDED -> 403" passerebbero comunque
+        // col gate rotto e ogni membre (anche attivo) bloccato. owner-a resta ACTIVE (default alla register).
+        mockMvc.perform(post("/dog")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dogBody("Rex", "2022-03-15")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void suspended_member_cannot_create_dog() throws Exception {
+        suspend("owner-a@test.fr");
+
+        mockMvc.perform(post("/dog")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dogBody("Rex", "2022-03-15")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void suspended_member_cannot_update_dog() throws Exception {
+        int dog = createDog(tokenA, "Rex", "2022-03-15");   // creato mentre attivo
+        suspend("owner-a@test.fr");
+
+        mockMvc.perform(put("/dog/" + dog)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dogBody("Rex 2", "2022-03-15")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void suspended_member_cannot_delete_dog() throws Exception {
+        int dog = createDog(tokenA, "Rex", "2022-03-15");
+        suspend("owner-a@test.fr");
+
+        mockMvc.perform(delete("/dog/" + dog)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void suspended_member_can_still_read_own_dogs() throws Exception {
+        createDog(tokenA, "Rex", "2022-03-15");   // creato mentre attivo
+        suspend("owner-a@test.fr");
+
+        // La sospensione morde solo le scritture: la lettura resta intatta.
+        mockMvc.perform(get("/dog").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Rex"));
     }
 }
