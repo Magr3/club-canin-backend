@@ -49,7 +49,12 @@ public class AcquiredSkill {
     @JsonView(AcquiredSkillView.class)
     protected Skill skill;
 
-    @NotNull(groups = {OnCreate.class, OnUpdate.class})
+    // Su create il coach validatore e l'attore messo dal server, non un campo del body: per un coach
+    // chiamante e se stesso (dal JWT, mai dal body — anti-falsificazione del validatore), per un admin
+    // e il coach designato nel corpo. La regola vive nel AcquiredSkillService; niente @NotNull(OnCreate)
+    // qui (stesso principio dell'owner del cane e del sender dei messaggi). La non-nullita resta
+    // garantita dal vincolo DB (nullable = false). Su update (@IsAdmin) il coach resta obbligatorio.
+    @NotNull(groups = {OnUpdate.class})
     @ManyToOne
     @JoinColumn(name = "coach_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_acquired_skill_coach"))
