@@ -129,6 +129,46 @@ class DeleteConflictControllerTest {
                 .andExpect(jsonPath("$.message").value(containsString("cours")));
     }
 
+    /**
+     * Via residua (ticket 16): un coach <b>mai assegnato</b> (nessuna seance) resta cancellabile con
+     * DELETE fisica → 204. Per un coach che ha lavorato la via d'uscita e' invece {@code INACTIVE}.
+     */
+    @Test
+    void deleting_a_never_assigned_coach_returns_204() throws Exception {
+        String adminToken = createAdminAndLogin("admin@club.fr");
+        Coach coach = persistCoach("coach@club.fr");
+
+        mockMvc.perform(delete("/coach/" + coach.getId()).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+    }
+
+    /**
+     * Il 409 da FK non distingue storico da futuro: un coach con una <b>sola seance passata</b> e'
+     * tanto incancellabile quanto uno con l'agenda piena — proprio il limite che {@code INACTIVE}
+     * supera (ticket 16). Qui si fissa il comportamento FK invariato.
+     */
+    @Test
+    void deleting_a_coach_with_only_a_past_course_still_returns_409() throws Exception {
+        String adminToken = createAdminAndLogin("admin@club.fr");
+        Coach coach = persistCoach("coach@club.fr");
+
+        Course past = new Course();
+        past.setDate(LocalDate.now().minusMonths(1));
+        past.setStartTime(LocalTime.of(9, 0));
+        past.setEndTime(LocalTime.of(10, 0));
+        past.setCourseStatus(CourseStatus.OPEN);
+        past.setMinParticipants(1);
+        past.setMaxParticipants(5);
+        past.setCoach(coach);
+        past.setCourseType(persistCourseType());
+        courseDao.save(past);
+
+        mockMvc.perform(delete("/coach/" + coach.getId()).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("le coach #" + coach.getId())))
+                .andExpect(jsonPath("$.message").value(containsString("cours")));
+    }
+
     @Test
     void deleting_an_acquired_skill_still_returns_204() throws Exception {
         String adminToken = createAdminAndLogin("admin@club.fr");

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 public interface CourseDao extends JpaRepository<Course, Integer> {
@@ -20,4 +21,13 @@ public interface CourseDao extends JpaRepository<Course, Integer> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Course c WHERE c.id = :id")
     Optional<Course> findByIdForUpdate(@Param("id") Integer id);
+
+    /**
+     * Il coach ha almeno una <b>seance non ancora consumata</b> ({@code date >= today}, oggi
+     * incluso — stesso confine della cascata del ticket 15)? Guardia della disattivazione: un coach
+     * con agenda futura non passa ad {@code INACTIVE} (prima si riassegnano le sue seance). Le
+     * seance passate non contano: sono storia, il riferimento al coach resta intatto.
+     */
+    @Query("SELECT COUNT(c) > 0 FROM Course c WHERE c.coach.id = :coachId AND c.date >= :today")
+    boolean existsUpcomingByCoach(@Param("coachId") Integer coachId, @Param("today") LocalDate today);
 }
