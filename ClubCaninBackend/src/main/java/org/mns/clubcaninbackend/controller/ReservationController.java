@@ -7,6 +7,7 @@ import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.security.AppUserDetails;
+import org.mns.clubcaninbackend.security.IsActiveMember;
 import org.mns.clubcaninbackend.service.ReservationService;
 import org.mns.clubcaninbackend.view.ReservationView;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,8 +87,11 @@ public class ReservationController {
      * DELETE fisica — la riga resta come traccia del fatto). Proprietario dal token (anti-IDOR):
      * 403 se la prenotazione non e del chiamante, 404 se non esiste. Idempotente (no-op 204 su
      * una gia annullata). Annullare libera un posto (i posti occupati contano solo le CONFIRMED).
+     * Scrittura di gestione: gateata da {@code @IsActiveMember} (un suspendu non annulla — la cascata
+     * del ticket 15 gli ha gia liberato le prenotazioni non consumate alla sospensione).
      */
     @PostMapping("/reservation/{courseId}/{dogId}/cancel")
+    @IsActiveMember
     public ResponseEntity<Void> cancelReservation(@PathVariable int courseId, @PathVariable int dogId,
                                                   @AuthenticationPrincipal AppUserDetails principal) {
         reservationService.cancel(courseId, dogId, currentMember(principal));

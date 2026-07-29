@@ -525,6 +525,43 @@ class ReservationControllerTest {
     }
 
     @Test
+    void suspended_member_cannot_cancel_returns_403() throws Exception {
+        // Prenotazione creata mentre attivo, poi il membre passa a SUSPENDED (via DAO, bypassando
+        // la cascata del ticket 15): l'annullamento e' una scrittura di gestione -> gate @IsActiveMember -> 403.
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        Member ownerA = (Member) appUserDao.findByEmail("owner-a@test.fr").orElseThrow();
+        ownerA.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(ownerA);
+
+        cancel(tokenA, course.getId(), dog).andExpect(status().isForbidden());
+
+        // La prenotazione resta CONFIRMED: il gate ha bloccato la scrittura prima del metodo.
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getReservationStatus());
+    }
+
+    @Test
+    void suspended_member_can_still_read_own_reservations() throws Exception {
+        // La sospensione morde solo le scritture: la lettura delle proprie prenotazioni resta intatta.
+        Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        book(tokenA, course.getId(), dog).andExpect(status().isCreated());
+
+        Member ownerA = (Member) appUserDao.findByEmail("owner-a@test.fr").orElseThrow();
+        ownerA.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(ownerA);
+
+        mockMvc.perform(get("/reservation").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].reservationStatus").value("CONFIRMED"));
+    }
+
+    @Test
     void get_upcoming_without_token_is_unauthorized() throws Exception {
         mockMvc.perform(get("/reservation/upcoming"))
                 .andExpect(status().isUnauthorized());

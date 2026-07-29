@@ -5,8 +5,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.dao.CoachDao;
+import org.mns.clubcaninbackend.dao.MemberDao;
 import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.model.MemberStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +44,7 @@ class MemberProfileControllerTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired AppUserDao appUserDao;
+    @Autowired MemberDao memberDao;
     @Autowired CoachDao coachDao;
 
     private static final String PASSWORD = "password123";
@@ -169,6 +172,23 @@ class MemberProfileControllerTest {
     void put_me_as_coach_is_forbidden() throws Exception {
         mockMvc.perform(put("/member/me")
                         .header("Authorization", "Bearer " + coachToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Jeanne","lastName":"Dubois"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void put_me_as_suspended_is_forbidden() throws Exception {
+        // Un membre suspendu ne modifie pas son profil (ticket 12): gate @IsActiveMember -> 403.
+        // La verifica vive qui: il test omologo del 13a era @Disabled in attesa di questo ticket.
+        Member member = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        member.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(member);
+
+        mockMvc.perform(put("/member/me")
+                        .header("Authorization", "Bearer " + memberToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"Jeanne","lastName":"Dubois"}

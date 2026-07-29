@@ -7,6 +7,7 @@ import org.mns.clubcaninbackend.dto.UpdateProfileRequest;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.security.AppUserDetails;
+import org.mns.clubcaninbackend.security.IsActiveMember;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,8 +54,9 @@ public class MemberProfileController {
         return currentMember(principal);
     }
 
-    // TODO(12): apporre @IsActiveMember quando il ticket 12 e in dev — un SUSPENDED non modifica il profilo.
+    // Un membre suspendu ne modifie pas son profil : gate @IsActiveMember -> 403.
     @PutMapping("/member/me")
+    @IsActiveMember
     public ResponseEntity<Void> updateMyProfile(@RequestBody @Valid UpdateProfileRequest request,
                                                 @AuthenticationPrincipal AppUserDetails principal) {
         Member member = currentMember(principal);
