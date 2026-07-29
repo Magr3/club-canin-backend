@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 public interface CourseDao extends JpaRepository<Course, Integer> {
@@ -30,4 +31,12 @@ public interface CourseDao extends JpaRepository<Course, Integer> {
      */
     @Query("SELECT COUNT(c) > 0 FROM Course c WHERE c.coach.id = :coachId AND c.date >= :today")
     boolean existsUpcomingByCoach(@Param("coachId") Integer coachId, @Param("today") LocalDate today);
+
+    /**
+     * Le seance animate dal coach ({@code course.coach == coachId}), ordinate per data/ora
+     * crescente: il planning del coach (caso d'uso C2). Scoping server-side dal token (anti-IDOR):
+     * un coach vede solo le proprie seance, mai quelle altrui.
+     */
+    @Query("SELECT c FROM Course c WHERE c.coach.id = :coachId ORDER BY c.date, c.startTime")
+    List<Course> findByCoach(@Param("coachId") Integer coachId);
 }

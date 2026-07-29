@@ -5,16 +5,21 @@ import org.mns.clubcaninbackend.dao.CourseConfirmedCount;
 import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.dto.CatalogueItem;
+import org.mns.clubcaninbackend.dto.CoachCourseItem;
+import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Course;
+import org.mns.clubcaninbackend.security.AppUserDetails;
 import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.service.CoachLifecycleService;
 import org.mns.clubcaninbackend.view.CourseView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -45,6 +50,48 @@ public class CourseController {
     }
 
     /**
+     * Il numero di prenotazioni CONFIRMED per corso, da UNA query aggregata (no N+1): base
+     * dell'occupazione condivisa da catalogo ({@code freePlaces}) e planning ({@code confirmedCount}).
+     * I corsi senza CONFIRMED non compaiono nella mappa (default 0 lato chiamante).
+     */
+    private Map<Integer, Long> confirmedCountByCourse() {
+        return reservationDao.countConfirmedByCourse().stream()
+                .collect(Collectors.toMap(
+                        CourseConfirmedCount::getCourseId, CourseConfirmedCount::getConfirmedCount));
+    }
+
+    /**
+     * Il Coach autenticato. Un account non-Coach (Member/admin) non ha un planning da coach: 403.
+     * Simmetrico a {@code currentMember} lato prenotazioni (che fa 403 sui non-Membre).
+     */
+    private Coach currentCoach(AppUserDetails principal) {
+        AppUser appUser = principal.getAppUser();
+        if (!(appUser instanceof Coach coach)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return coach;
+    }
+
+    /**
+     * Il planning del coach autenticato (caso d'uso C2, «consulter son planning»): le sole seance
+     * che anima ({@code course.coach == chiamante}), scoped dal token (anti-IDOR) e ordinate per
+     * data/ora. Projection dedicata {@link CoachCourseItem}: mai l'entita {@code Course} nuda, ne
+     * partecipanti/proprietari (RGPD). L'occupazione ({@code confirmedCount}) viene da UNA query
+     * aggregata di conteggio (no N+1), come il catalogo, poi mappata per corso.
+     */
+    @GetMapping("/course/mine")
+    public List<CoachCourseItem> getMyPlanning(@AuthenticationPrincipal AppUserDetails principal) {
+        Coach coach = currentCoach(principal);
+
+        Map<Integer, Long> confirmedByCourse = confirmedCountByCourse();
+
+        return courseDao.findByCoach(coach.getId()).stream()
+                .map(course -> CoachCourseItem.of(
+                        course, confirmedByCourse.getOrDefault(course.getId(), 0L)))
+                .toList();
+    }
+
+    /**
      * Catalogo pubblico (nessun login): elenco delle seance in forma data-minimized, con
      * {@code freePlaces = maxParticipants - CONFIRMED} calcolato server-side. Non espone
      * partecipanti ne proprietari (RGPD). I posti liberi vengono da UNA query aggregata di
@@ -52,9 +99,7 @@ public class CourseController {
      */
     @GetMapping("/course/catalogue")
     public List<CatalogueItem> getCatalogue() {
-        Map<Integer, Long> confirmedByCourse = reservationDao.countConfirmedByCourse().stream()
-                .collect(Collectors.toMap(
-                        CourseConfirmedCount::getCourseId, CourseConfirmedCount::getConfirmedCount));
+        Map<Integer, Long> confirmedByCourse = confirmedCountByCourse();
 
         return courseDao.findAll().stream()
                 .map(course -> CatalogueItem.of(
