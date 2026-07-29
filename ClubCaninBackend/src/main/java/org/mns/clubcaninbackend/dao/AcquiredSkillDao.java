@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 public interface AcquiredSkillDao extends JpaRepository<AcquiredSkill, AcquiredSkill.Key> {
@@ -12,4 +14,17 @@ public interface AcquiredSkillDao extends JpaRepository<AcquiredSkill, AcquiredS
     /** Gli id delle Skill effettivamente acquisite da un cane: usati per verificare i requiredSkills del corso. */
     @Query("SELECT a.skill.id FROM AcquiredSkill a WHERE a.dog.id = :dogId")
     Set<Integer> findSkillIdsByDog(@Param("dogId") Integer dogId);
+
+    /**
+     * Le competenze acquisite di <b>più cani in una sola query</b> ({@code JOIN FETCH} sulla Skill,
+     * no N+1): base della scheda séance del coach (ticket 19), per elencare {@code {skillId, name}}
+     * di ogni partecipante. Il chiamante raggruppa per id-cane (dalla chiave embedded, senza
+     * caricare il cane). Da invocare solo con {@code dogIds} non vuoto.
+     */
+    @Query("""
+            SELECT a FROM AcquiredSkill a
+            JOIN FETCH a.skill
+            WHERE a.dog.id IN :dogIds
+            """)
+    List<AcquiredSkill> findByDogIdIn(@Param("dogIds") Collection<Integer> dogIds);
 }

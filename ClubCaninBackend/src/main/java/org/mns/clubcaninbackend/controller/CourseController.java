@@ -1,14 +1,18 @@
 package org.mns.clubcaninbackend.controller;
 
 import com.fasterxml.jackson.annotation.JsonView;
+import org.mns.clubcaninbackend.dao.AcquiredSkillDao;
 import org.mns.clubcaninbackend.dao.CourseConfirmedCount;
 import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.dto.CatalogueItem;
 import org.mns.clubcaninbackend.dto.CoachCourseItem;
+import org.mns.clubcaninbackend.dto.SeanceParticipantsView;
+import org.mns.clubcaninbackend.model.AcquiredSkill;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Course;
+import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.security.AppUserDetails;
 import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.service.CoachLifecycleService;
@@ -25,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @RestController
@@ -33,13 +38,16 @@ public class CourseController {
 
     protected CourseDao courseDao;
     protected ReservationDao reservationDao;
+    protected AcquiredSkillDao acquiredSkillDao;
     protected CoachLifecycleService coachLifecycleService;
 
     @Autowired
     public CourseController(CourseDao courseDao, ReservationDao reservationDao,
+                            AcquiredSkillDao acquiredSkillDao,
                             CoachLifecycleService coachLifecycleService) {
         this.courseDao = courseDao;
         this.reservationDao = reservationDao;
+        this.acquiredSkillDao = acquiredSkillDao;
         this.coachLifecycleService = coachLifecycleService;
     }
 
@@ -89,6 +97,40 @@ public class CourseController {
                 .map(course -> CoachCourseItem.of(
                         course, confirmedByCourse.getOrDefault(course.getId(), 0L)))
                 .toList();
+    }
+
+    /**
+     * I partecipanti di una séance del coach chiamante (casi d'uso C3/C4, scheda séance). È il punto
+     * RGPD più pesante del progetto: il coach vede dati personali di <b>terzi</b> (cane +
+     * proprietario), esposti come <b>scelta a finalità dichiarata</b> — sicurezza pedagogica in
+     * sessione — via una projection dedicata ({@link SeanceParticipantsView}), mai l'entità nuda.
+     * Solo il coach <b>titolare</b> ({@code course.coach == chiamante}) legge: un non-Coach o un
+     * coach terzo → 403 (anti-IDOR, stesso pattern dei {@code currentMember}); séance inesistente →
+     * 404. Compaiono i soli partecipanti <b>CONFIRMED</b> (una CANCELLED ha liberato il posto). Due
+     * query aggregate (prenotazioni con cane, competenze dei cani), nessun N+1.
+     */
+    @GetMapping("/course/{id}/participants")
+    public SeanceParticipantsView getParticipants(@PathVariable int id,
+                                                  @AuthenticationPrincipal AppUserDetails principal) {
+        Coach coach = currentCoach(principal);
+
+        Course course = courseDao.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!Objects.equals(coach.getId(), coachIdOf(course))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        List<Reservation> confirmed = reservationDao.findConfirmedParticipants(id);
+
+        Set<Integer> dogIds = confirmed.stream()
+                .map(r -> r.getDog().getId())
+                .collect(Collectors.toSet());
+        Map<Integer, List<AcquiredSkill>> skillsByDog = dogIds.isEmpty()
+                ? Map.of()
+                : acquiredSkillDao.findByDogIdIn(dogIds).stream()
+                        .collect(Collectors.groupingBy(a -> a.getDog().getId()));
+
+        return SeanceParticipantsView.of(course, confirmed, skillsByDog);
     }
 
     /**
