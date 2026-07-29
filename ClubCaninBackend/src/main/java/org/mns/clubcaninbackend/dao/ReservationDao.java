@@ -73,4 +73,21 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
               AND r.reservationStatus <> org.mns.clubcaninbackend.model.ReservationStatus.CANCELLED
             """)
     List<Member> findDistinctOwnersByCoach(@Param("coachId") Integer coachId);
+
+    /**
+     * Le prenotazioni <b>non ancora consumate</b> ({@code course.date >= today}, oggi incluso) e
+     * <b>non annullate</b> di un proprietario: bersaglio della cascata di annullamento alla
+     * sospensione/bannissement del membre. Stesso confine data di {@link #findUpcomingByOwner}, ma
+     * con {@code <> CANCELLED} invece del solo {@code CONFIRMED} — robusto a eventuali stati futuri
+     * (oggi i due predicati coincidono, essendo CONFIRMED/CANCELLED i soli stati). Le sessioni
+     * passate ({@code course.date < today}) restano intatte: sono storia, il posto e gia consumato.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            WHERE r.dog.owner.id = :ownerId
+              AND r.course.date >= :today
+              AND r.reservationStatus <> org.mns.clubcaninbackend.model.ReservationStatus.CANCELLED
+            """)
+    List<Reservation> findUpcomingNonCancelledByOwner(@Param("ownerId") Integer ownerId,
+                                                      @Param("today") LocalDate today);
 }

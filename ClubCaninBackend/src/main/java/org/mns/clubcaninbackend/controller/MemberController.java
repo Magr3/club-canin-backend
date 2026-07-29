@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.MemberDao;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Member;
+import org.mns.clubcaninbackend.model.MemberStatus;
 import org.mns.clubcaninbackend.security.IsAdmin;
+import org.mns.clubcaninbackend.service.MemberSuspensionService;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -23,11 +25,14 @@ public class MemberController {
 
     protected MemberDao memberDao;
     protected PasswordEncoder passwordEncoder;
+    protected MemberSuspensionService memberSuspensionService;
 
     @Autowired
-    public MemberController(MemberDao memberDao, PasswordEncoder passwordEncoder) {
+    public MemberController(MemberDao memberDao, PasswordEncoder passwordEncoder,
+                           MemberSuspensionService memberSuspensionService) {
         this.memberDao = memberDao;
         this.passwordEncoder = passwordEncoder;
+        this.memberSuspensionService = memberSuspensionService;
     }
 
     @GetMapping("/member/list")
@@ -78,13 +83,19 @@ public class MemberController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
 
+        // previousStatus dal record DB prima di sovrascrivere: la cascata scatta sulla transizione
+        // (ACTIVE -> sanzione), non sullo stato finale.
+        MemberStatus previousStatus = optionalMember.get().getMemberStatus();
+
         memberToUpdate.setId(id);
         memberToUpdate.setEmail(optionalMember.get().getEmail());
         memberToUpdate.setPassword(optionalMember.get().getPassword());
         memberToUpdate.setRegistrationDate(optionalMember.get().getRegistrationDate());
         memberToUpdate.setIsAdmin(optionalMember.get().getIsAdmin());
 
-        memberDao.save(memberToUpdate);
+        // Unico punto di transizione di memberStatus: la persistenza e la cascata di annullamento
+        // alla sospensione/bannissement vivono nel metier (stessa transazione), mai inline qui.
+        memberSuspensionService.applyStatusTransition(memberToUpdate, previousStatus);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 }
