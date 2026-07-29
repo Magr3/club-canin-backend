@@ -48,4 +48,11 @@ public class Member extends AppUser {
         return memberStatus == MemberStatus.ACTIVE;
     }
 
+    /** Pour un membre, ecrire son profil = etre actif : un suspendu ne le modifie pas (ticket 12). */
+    @Override
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isProfileWritable() {
+        return isActiveMember();
+    }
+
 }

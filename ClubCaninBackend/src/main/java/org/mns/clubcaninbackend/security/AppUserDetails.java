@@ -27,19 +27,31 @@ public class AppUserDetails implements UserDetails {
         return appUser;
     }
 
+    /**
+     * Il ruolo d'API, derivato dall'account (ADR-0002), <b>senza</b> il prefisso {@code ROLE_} interno
+     * di Spring: {@code ADMIN} / {@code COACH} / {@code USER}. Unica fonte della derivazione — riusata
+     * sia da {@link #getAuthorities()} (che antepone {@code ROLE_}) sia dal profilo self-service
+     * ({@code GET /profile/me}) per esporlo al frontend. {@code null} se l'account non e riconducibile
+     * a nessun ruolo (mai in pratica: ogni account e Member, Coach o admin).
+     */
+    public String getRole() {
+        if (Boolean.TRUE.equals(appUser.getIsAdmin())) {
+            return "ADMIN";
+        } else if (appUser instanceof Coach) {
+            return "COACH";
+        } else if (appUser instanceof Member) {
+            return "USER";
+        }
+        return null;
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        String role;
-        if (Boolean.TRUE.equals(appUser.getIsAdmin())) {
-            role = "ROLE_ADMIN";
-        } else if (appUser instanceof Coach) {
-            role = "ROLE_COACH";
-        } else if (appUser instanceof Member) {
-            role = "ROLE_USER";
-        } else {
+        String role = getRole();
+        if (role == null) {
             return List.of();
         }
-        return List.of(new SimpleGrantedAuthority(role));
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
     @Override

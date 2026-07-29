@@ -111,4 +111,18 @@ public class AppUser {
         return false;
     }
 
+    /**
+     * Peut-il ecrire son <b>propre</b> profil ? Vrai par defaut : un coach ou un admin ecrit toujours
+     * son profil (il n'a pas de statut de suspension). Seul un Member le restreint a son statut ACTIVE
+     * (cf. {@code Member.isProfileWritable}), pour que la suspension du ticket 12 gele aussi le profil.
+     * Support de {@code @CanWriteOwnProfile}. Distinct de {@code isActiveMember} : ce gate-la vaut pour
+     * tout {@code AppUser}, alors qu'un coach a {@code isActiveMember == false} par construction et
+     * serait a tort refuse (403) sur son propre profil. La regle vit sur l'entite, pas dans la securite.
+     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "profileWritable".
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isProfileWritable() {
+        return true;
+    }
+
 }
