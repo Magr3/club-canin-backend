@@ -196,6 +196,125 @@ class MemberProfileControllerTest {
                 .andExpect(status().isForbidden());
     }
 
+    // ---- POST /member/me/password ----
+
+    @Test
+    void change_password_with_correct_current_rehashes_and_rotates_login() throws Exception {
+        String newPassword = "nouveauMotDePasse1";
+
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"%s","newPassword":"%s"}
+                                """.formatted(PASSWORD, newPassword)))
+                .andExpect(status().isNoContent());
+
+        // In DB la password e hashata (mai in chiaro) e combacia con la nuova.
+        Member persisted = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        assertThat(persisted.getPassword()).isNotEqualTo(newPassword);
+        assertThat(passwordEncoder.matches(newPassword, persisted.getPassword())).isTrue();
+
+        // La nuova password autentica (200), la vecchia no (401).
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"membre@club.fr","password":"%s"}
+                                """.formatted(newPassword)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"membre@club.fr","password":"%s"}
+                                """.formatted(PASSWORD)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void change_password_with_wrong_current_is_forbidden_and_leaves_password_unchanged() throws Exception {
+        Member before = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        String hashBefore = before.getPassword();
+
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"mauvaisMotDePasse","newPassword":"nouveauMotDePasse1"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        // La password in DB e invariata: nessun cambio senza la corrente esatta.
+        Member after = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        assertThat(after.getPassword()).isEqualTo(hashBefore);
+    }
+
+    @Test
+    void change_password_rejects_short_new_password() throws Exception {
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"%s","newPassword":"court"}
+                                """.formatted(PASSWORD)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void change_password_rejects_blank_current_password() throws Exception {
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"","newPassword":"nouveauMotDePasse1"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void change_password_without_token_is_unauthorized() throws Exception {
+        mockMvc.perform(post("/member/me/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"%s","newPassword":"nouveauMotDePasse1"}
+                                """.formatted(PASSWORD)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void change_password_as_coach_is_forbidden() throws Exception {
+        // Un account non-Member non ha profilo membre: 403 da currentMember (non dal gate, qui assente).
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + coachToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"%s","newPassword":"nouveauMotDePasse1"}
+                                """.formatted(PASSWORD)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void change_password_as_suspended_is_allowed() throws Exception {
+        // La password e credenziale dell'utente, non risorsa del club: la regola di 12 («un sospeso
+        // non scrive risorse del club») non la copre. Anzi, la sospensione puo essere conseguenza di
+        // un account compromesso -> il cambio password e il rimedio, non va bloccato. NIENTE gate qui.
+        Member member = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        member.setMemberStatus(MemberStatus.SUSPENDED);
+        memberDao.save(member);
+
+        String newPassword = "nouveauMotDePasse1";
+        mockMvc.perform(post("/member/me/password")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"%s","newPassword":"%s"}
+                                """.formatted(PASSWORD, newPassword)))
+                .andExpect(status().isNoContent());
+
+        // Il cambio prende effetto anche da sospeso: la nuova password e hashata in DB.
+        Member persisted = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
+        assertThat(passwordEncoder.matches(newPassword, persisted.getPassword())).isTrue();
+    }
+
     @Test
     void member_only_paths_stay_admin_only() throws Exception {
         // Il nuovo controller mappa /member/me senza @IsAdmin: verifichiamo che NON abbia aperto
