@@ -75,6 +75,23 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Member> findDistinctOwnersByCoach(@Param("coachId") Integer coachId);
 
     /**
+     * I partecipanti <b>CONFIRMED</b> di una séance, con cane + proprietario + razza caricati in una
+     * sola query ({@code JOIN FETCH}, no N+1): base della scheda séance del coach (ticket 19). Le
+     * {@code CANCELLED} non compaiono (il posto è stato liberato). Ordinate per nome del cane per un
+     * output stabile.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            JOIN FETCH r.dog d
+            JOIN FETCH d.owner
+            JOIN FETCH d.breed
+            WHERE r.course.id = :courseId
+              AND r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
+            ORDER BY d.name, d.id
+            """)
+    List<Reservation> findConfirmedParticipants(@Param("courseId") Integer courseId);
+
+    /**
      * Le prenotazioni <b>non ancora consumate</b> ({@code course.date >= today}, oggi incluso) e
      * <b>non annullate</b> di un proprietario: bersaglio della cascata di annullamento alla
      * sospensione/bannissement del membre. Stesso confine data di {@link #findUpcomingByOwner}, ma
