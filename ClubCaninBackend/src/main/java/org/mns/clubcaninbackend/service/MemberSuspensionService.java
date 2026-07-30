@@ -54,20 +54,25 @@ public class MemberSuspensionService {
      * ({@code previousStatus != ACTIVE}) non la rilancia — un secondo PUT su un sospeso, o un
      * SUSPENDED→BANNED, e un no-op (le sue prenotazioni sono gia annullate). Anche la riattivazione
      * ({@code -> ACTIVE}) non rientra: nessun ripristino.
+     *
+     * @return il numero di prenotazioni annullate da questa transizione; {@code 0} quando la cascata
+     *         non scatta (aggiornamento anagrafico, re-PUT su gia sospeso, riattivazione), cosi il
+     *         chiamante puo dire all'admin quanti posti ha liberato.
      */
     @Transactional
-    public void applyStatusTransition(Member member, MemberStatus previousStatus) {
+    public int applyStatusTransition(Member member, MemberStatus previousStatus) {
         memberDao.save(member);
 
         boolean entersSanction = previousStatus == MemberStatus.ACTIVE
                 && member.getMemberStatus() != MemberStatus.ACTIVE;
         if (!entersSanction) {
-            return;
+            return 0;
         }
 
         List<Reservation> toCancel =
                 reservationDao.findUpcomingNonCancelledByOwner(member.getId(), LocalDate.now());
         toCancel.forEach(Reservation::cancel);
         reservationDao.saveAll(toCancel);
+        return toCancel.size();
     }
 }

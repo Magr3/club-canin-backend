@@ -2,6 +2,7 @@ package org.mns.clubcaninbackend.controller;
 
 import com.fasterxml.jackson.annotation.JsonView;
 import org.mns.clubcaninbackend.dao.MemberDao;
+import org.mns.clubcaninbackend.dto.MemberUpdateResult;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.MemberStatus;
@@ -76,7 +77,7 @@ public class MemberController {
     }
 
     @PutMapping("/member/{id}")
-    public ResponseEntity<Void> updateMember(@PathVariable int id, @RequestBody @Validated(AppUser.OnUpdate.class) Member memberToUpdate) {
+    public ResponseEntity<MemberUpdateResult> updateMember(@PathVariable int id, @RequestBody @Validated(AppUser.OnUpdate.class) Member memberToUpdate) {
         Optional<Member> optionalMember = memberDao.findById(id);
 
         if (optionalMember.isEmpty()) {
@@ -94,8 +95,13 @@ public class MemberController {
         memberToUpdate.setIsAdmin(optionalMember.get().getIsAdmin());
 
         // Unico punto di transizione di memberStatus: la persistenza e la cascata di annullamento
-        // alla sospensione/bannissement vivono nel metier (stessa transazione), mai inline qui.
-        memberSuspensionService.applyStatusTransition(memberToUpdate, previousStatus);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        // alla sospensione/bannissement vivono nel metier (stessa transazione), mai inline qui. Il
+        // conteggio delle prenotazioni annullate esce nel body 200 (0 se la cascata non scatta), cosi
+        // l'admin vede quanti posti ha liberato.
+        int cancelledReservations =
+                memberSuspensionService.applyStatusTransition(memberToUpdate, previousStatus);
+        MemberUpdateResult result =
+                new MemberUpdateResult(id, memberToUpdate.getMemberStatus(), cancelledReservations);
+        return new ResponseEntity<>(result, HttpStatus.OK);
     }
 }
