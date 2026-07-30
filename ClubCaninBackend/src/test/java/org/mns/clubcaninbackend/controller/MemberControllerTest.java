@@ -138,7 +138,8 @@ class MemberControllerTest {
         reserve(today, ReservationStatus.CONFIRMED);
         reserve(past, ReservationStatus.CONFIRMED);
 
-        suspend(owner.getId(), "SUSPENDED");
+        // Body 200: 3 posti liberati (le 2 future + oggi); la passata non conta.
+        assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(3);
 
         // Le 3 non consumate annullate, la passata resta CONFIRMED (storia).
         assertThat(statusOf(future1)).isEqualTo(ReservationStatus.CANCELLED);
@@ -164,7 +165,7 @@ class MemberControllerTest {
         reserve(future, ReservationStatus.CONFIRMED);
         reserve(past, ReservationStatus.CONFIRMED);
 
-        suspend(owner.getId(), "BANNED");
+        assertThat(suspend(owner.getId(), "BANNED")).isEqualTo(1);
 
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(past)).isEqualTo(ReservationStatus.CONFIRMED);
@@ -179,7 +180,8 @@ class MemberControllerTest {
         reserve(today, ReservationStatus.CONFIRMED);
         reserve(yesterday, ReservationStatus.CONFIRMED);
 
-        suspend(owner.getId(), "SUSPENDED");
+        // Solo oggi conta: yesterday e gia consumata.
+        assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
 
         assertThat(statusOf(today)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(yesterday)).isEqualTo(ReservationStatus.CONFIRMED);
@@ -191,11 +193,12 @@ class MemberControllerTest {
     void reactivation_does_not_restore_cancelled_reservations() throws Exception {
         Course future = createCourse(LocalDate.now().plusDays(10));
         reserve(future, ReservationStatus.CONFIRMED);
-        suspend(owner.getId(), "SUSPENDED");
+        assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // ACTIVE non ricrea le iscrizioni: restano CANCELLED (il membre riprenota se c'e posto).
-        suspend(owner.getId(), "ACTIVE");
+        // ACTIVE non ricrea le iscrizioni: restano CANCELLED (il membre riprenota se c'e posto);
+        // la riattivazione non e una cascata -> 0 posti liberati.
+        assertThat(suspend(owner.getId(), "ACTIVE")).isZero();
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
     }
 
@@ -206,14 +209,16 @@ class MemberControllerTest {
         Course future = createCourse(LocalDate.now().plusDays(10));
         reserve(future, ReservationStatus.CONFIRMED);
 
-        // L'admin modifica solo l'anagrafica di un membre attivo (resta ACTIVE).
+        // L'admin modifica solo l'anagrafica di un membre attivo (resta ACTIVE): 200, 0 liberati.
         mockMvc.perform(put("/member/" + owner.getId())
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"Marianne","lastName":"Curie","memberStatus":"ACTIVE"}
                                 """))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.cancelledReservations").value(0));
 
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CONFIRMED);
     }
@@ -224,27 +229,61 @@ class MemberControllerTest {
     void re_suspending_is_idempotent_no_op() throws Exception {
         Course future = createCourse(LocalDate.now().plusDays(10));
         reserve(future, ReservationStatus.CONFIRMED);
-        suspend(owner.getId(), "SUSPENDED");
+        assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // Seconda sospensione: la query non trova prenotazioni attive -> nessuna modifica.
-        suspend(owner.getId(), "SUSPENDED");
+        // Seconda sospensione: la query non trova prenotazioni attive -> 0 liberati (idempotenza).
+        assertThat(suspend(owner.getId(), "SUSPENDED")).isZero();
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(freePlaces(future).value(8));
     }
 
+    // ---- canary: il body 200 non trapela il grafo Member ----
+
+    @Test
+    void update_response_exposes_only_id_status_and_count_not_member_graph() throws Exception {
+        Course future = createCourse(LocalDate.now().plusDays(10));
+        reserve(future, ReservationStatus.CONFIRMED);
+
+        mockMvc.perform(put("/member/" + owner.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Marie","lastName":"Curie","memberStatus":"SUSPENDED"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(owner.getId()))
+                .andExpect(jsonPath("$.memberStatus").value("SUSPENDED"))
+                .andExpect(jsonPath("$.cancelledReservations").value(1))
+                // Nessun campo del grafo Member: niente email/password/anagrafica/prenotazioni.
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.firstName").doesNotExist())
+                .andExpect(jsonPath("$.reservations").doesNotExist())
+                .andExpect(jsonPath("$.dogs").doesNotExist());
+    }
+
     // ---- helper ----
 
-    private void suspend(int memberId, String status) throws Exception {
-        mockMvc.perform(put("/member/" + memberId)
+    /**
+     * Esegue il {@code PUT /member/{id}} di transizione e ritorna il conteggio delle prenotazioni
+     * annullate letto dal body 200 ({@code cancelledReservations}).
+     */
+    private int suspend(int memberId, String status) throws Exception {
+        MvcResult result = mockMvc.perform(put("/member/" + memberId)
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"Marie","lastName":"Curie","memberStatus":"%s"}
                                 """.formatted(status)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(memberId))
+                .andExpect(jsonPath("$.memberStatus").value(status))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("cancelledReservations").asInt();
     }
 
     private ReservationStatus statusOf(Course course) {

@@ -54,8 +54,9 @@ class MemberSuspensionServiceTest {
         when(reservationDao.findUpcomingNonCancelledByOwner(anyInt(), any(LocalDate.class)))
                 .thenReturn(List.of(r1, r2));
 
-        service.applyStatusTransition(m, MemberStatus.ACTIVE);
+        int cancelled = service.applyStatusTransition(m, MemberStatus.ACTIVE);
 
+        assertThat(cancelled).isEqualTo(2);
         verify(memberDao).save(m);
         verify(reservationDao).findUpcomingNonCancelledByOwner(eq(7), any(LocalDate.class));
         assertThat(r1.getReservationStatus()).isEqualTo(ReservationStatus.CANCELLED);
@@ -70,8 +71,9 @@ class MemberSuspensionServiceTest {
         when(reservationDao.findUpcomingNonCancelledByOwner(anyInt(), any(LocalDate.class)))
                 .thenReturn(List.of(r));
 
-        service.applyStatusTransition(m, MemberStatus.ACTIVE);
+        int cancelled = service.applyStatusTransition(m, MemberStatus.ACTIVE);
 
+        assertThat(cancelled).isEqualTo(1);
         assertThat(r.getReservationStatus()).isEqualTo(ReservationStatus.CANCELLED);
         verify(reservationDao).saveAll(List.of(r));
     }
@@ -80,8 +82,9 @@ class MemberSuspensionServiceTest {
     void active_to_active_saves_member_but_never_cascades() {
         Member m = member(7, MemberStatus.ACTIVE);
 
-        service.applyStatusTransition(m, MemberStatus.ACTIVE);
+        int cancelled = service.applyStatusTransition(m, MemberStatus.ACTIVE);
 
+        assertThat(cancelled).isZero();
         verify(memberDao).save(m);
         verify(reservationDao, never())
                 .findUpcomingNonCancelledByOwner(anyInt(), any(LocalDate.class));
@@ -94,8 +97,9 @@ class MemberSuspensionServiceTest {
         // sanzione, la cascata non riparte — nemmeno la query viene eseguita.
         Member m = member(7, MemberStatus.SUSPENDED);
 
-        service.applyStatusTransition(m, MemberStatus.SUSPENDED);
+        int cancelled = service.applyStatusTransition(m, MemberStatus.SUSPENDED);
 
+        assertThat(cancelled).isZero();
         verify(memberDao).save(m);
         verify(reservationDao, never())
                 .findUpcomingNonCancelledByOwner(anyInt(), any(LocalDate.class));
@@ -107,8 +111,9 @@ class MemberSuspensionServiceTest {
         // SUSPENDED -> ACTIVE: nessun ripristino, nessuna cascata.
         Member m = member(7, MemberStatus.ACTIVE);
 
-        service.applyStatusTransition(m, MemberStatus.SUSPENDED);
+        int cancelled = service.applyStatusTransition(m, MemberStatus.SUSPENDED);
 
+        assertThat(cancelled).isZero();
         verify(memberDao).save(m);
         verify(reservationDao, never())
                 .findUpcomingNonCancelledByOwner(anyInt(), any(LocalDate.class));
