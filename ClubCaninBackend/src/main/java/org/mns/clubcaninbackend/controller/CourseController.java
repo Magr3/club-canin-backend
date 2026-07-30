@@ -7,15 +7,18 @@ import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.dto.CatalogueItem;
 import org.mns.clubcaninbackend.dto.CoachCourseItem;
+import org.mns.clubcaninbackend.dto.CourseUpdateResult;
 import org.mns.clubcaninbackend.dto.SeanceParticipantsView;
 import org.mns.clubcaninbackend.model.AcquiredSkill;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Course;
+import org.mns.clubcaninbackend.model.CourseStatus;
 import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.security.AppUserDetails;
 import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.service.CoachLifecycleService;
+import org.mns.clubcaninbackend.service.CourseCancellationService;
 import org.mns.clubcaninbackend.view.CourseView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -25,6 +28,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,15 +44,18 @@ public class CourseController {
     protected ReservationDao reservationDao;
     protected AcquiredSkillDao acquiredSkillDao;
     protected CoachLifecycleService coachLifecycleService;
+    protected CourseCancellationService courseCancellationService;
 
     @Autowired
     public CourseController(CourseDao courseDao, ReservationDao reservationDao,
                             AcquiredSkillDao acquiredSkillDao,
-                            CoachLifecycleService coachLifecycleService) {
+                            CoachLifecycleService coachLifecycleService,
+                            CourseCancellationService courseCancellationService) {
         this.courseDao = courseDao;
         this.reservationDao = reservationDao;
         this.acquiredSkillDao = acquiredSkillDao;
         this.coachLifecycleService = coachLifecycleService;
+        this.courseCancellationService = courseCancellationService;
     }
 
     /** L'id del coach di destinazione dal corpo della richiesta, o null se assente. */
@@ -175,7 +182,7 @@ public class CourseController {
 
     @PutMapping("/course/{id}")
     @IsAdmin
-    public ResponseEntity<Void> updateCourse(@PathVariable int id, @RequestBody @Validated(Course.OnUpdate.class) Course courseToUpdate) {
+    public ResponseEntity<CourseUpdateResult> updateCourse(@PathVariable int id, @RequestBody @Validated(Course.OnUpdate.class) Course courseToUpdate) {
         Optional<Course> optionalCourse = courseDao.findById(id);
 
         if (optionalCourse.isEmpty()) {
@@ -189,11 +196,23 @@ public class CourseController {
             coachLifecycleService.assertAssignable(newCoachId);
         }
 
+        // Stato e data dal record DB prima di sovrascrivere: la cascata scatta sulla transizione (->
+        // CANCELLED da uno stato diverso), non sullo stato finale; la data persistita e autorevole per
+        // il «gia passata» (il body potrebbe portare una data spostata in avanti).
+        CourseStatus previousStatus = optionalCourse.get().getCourseStatus();
+        LocalDate persistedDate = optionalCourse.get().getDate();
+
         courseToUpdate.setId(id);
         // courseType è immutabile: per cambiare tipo si ricrea il corso
         courseToUpdate.setCourseType(optionalCourse.get().getCourseType());
 
-        courseDao.save(courseToUpdate);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        // Unico punto di transizione di courseStatus: persistenza e cascata di annullamento delle
+        // prenotazioni CONFIRMED vivono nel metier (stessa transazione), mai inline qui. Il conteggio
+        // esce nel body 200 (0 se la cascata non scatta), cosi l'admin sa quanti soci ha colpito.
+        int cancelledReservations = courseCancellationService.applyStatusTransition(
+                courseToUpdate, previousStatus, persistedDate);
+        CourseUpdateResult result =
+                new CourseUpdateResult(id, courseToUpdate.getCourseStatus(), cancelledReservations);
+        return new ResponseEntity<>(result, HttpStatus.OK);
     }
 }

@@ -208,9 +208,11 @@ class CoachControllerTest {
         coach.setStatus(CoachStatus.INACTIVE);
         coachDao.save(coach);
 
-        // PUT che NON cambia il coach: la guardia non scatta, l'editing storico passa (204).
+        // PUT che NON cambia il coach: la guardia non scatta, l'editing storico passa (200, nessuna
+        // cascata perche lo stato resta OPEN — il contratto di PUT /course e 200 per ogni update).
         updateCourseCoach(past.getId(), coach.getId(), past.getDate())
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cancelledReservations").value(0));
     }
 
     // ---- INACTIVE non tocca il canale personale: login + messaggeria ----

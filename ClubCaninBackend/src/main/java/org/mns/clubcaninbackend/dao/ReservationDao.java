@@ -123,4 +123,18 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     List<Reservation> findUpcomingNonCancelledByOwner(@Param("ownerId") Integer ownerId,
                                                       @Param("today") LocalDate today);
+
+    /**
+     * Le prenotazioni <b>CONFIRMED</b> di una seance ({@code courseId}): bersaglio della cascata di
+     * annullamento all'annullamento della seance (duale, lato séance, del 15). Query snella, senza il
+     * {@code JOIN FETCH} cane/proprietario di {@link #findConfirmedParticipants}: qui servono solo le
+     * entita da portare a {@code CANCELLED} via {@link Reservation#cancel()}, non il grafo dei
+     * partecipanti. Le {@code CANCELLED} sono gia annullate e restano fuori (la cascata e idempotente).
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            WHERE r.course.id = :courseId
+              AND r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
+            """)
+    List<Reservation> findConfirmedByCourse(@Param("courseId") Integer courseId);
 }
