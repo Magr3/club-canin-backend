@@ -2,6 +2,7 @@ package org.mns.clubcaninbackend.dao;
 
 import jakarta.persistence.LockModeType;
 import org.mns.clubcaninbackend.model.Course;
+import org.mns.clubcaninbackend.model.CourseStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -39,4 +40,28 @@ public interface CourseDao extends JpaRepository<Course, Integer> {
      */
     @Query("SELECT c FROM Course c WHERE c.coach.id = :coachId ORDER BY c.date, c.startTime")
     List<Course> findByCoach(@Param("coachId") Integer coachId);
+
+    /**
+     * Le seance per la <b>vista di gestione dell'admin</b> ({@code GET /course/list}, ticket 34):
+     * <b>tutte</b> le date (no filtro {@code >= today}: l'admin vede anche lo storico, a differenza
+     * del catalogo pubblico) con {@code courseType} e {@code coach} caricati nella stessa query
+     * ({@code JOIN FETCH}, no N+1). Filtri opzionali, entrambi null-safe: {@code status} (enum reale)
+     * e {@code coachId} (per la fiche coach del 37e). L'occupazione ({@code confirmedCount}) viene
+     * dalla query aggregata condivisa {@link ReservationDao#countConfirmedByCourse}, non da qui.
+     *
+     * <p>Ordine <b>decrescente</b> per data/ora (le seance appena passate e le prossime in cima): e'
+     * una vista di gestione con storico, «guarda indietro». Direzione opposta a {@link #findByCoach}
+     * ({@code /course/mine}), che ordina ascendente perche' e' un planning che «guarda avanti» —
+     * direzioni diverse per scopi diversi, non incoerenza.
+     */
+    @Query("""
+            SELECT c FROM Course c
+            JOIN FETCH c.courseType
+            JOIN FETCH c.coach
+            WHERE (:status IS NULL OR c.courseStatus = :status)
+              AND (:coachId IS NULL OR c.coach.id = :coachId)
+            ORDER BY c.date DESC, c.startTime DESC
+            """)
+    List<Course> findForAdmin(@Param("status") CourseStatus status,
+                              @Param("coachId") Integer coachId);
 }

@@ -5,6 +5,7 @@ import org.mns.clubcaninbackend.dao.AcquiredSkillDao;
 import org.mns.clubcaninbackend.dao.CourseConfirmedCount;
 import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
+import org.mns.clubcaninbackend.dto.AdminCourseItem;
 import org.mns.clubcaninbackend.dto.CatalogueItem;
 import org.mns.clubcaninbackend.dto.CoachCourseItem;
 import org.mns.clubcaninbackend.dto.CourseUpdateResult;
@@ -152,6 +153,29 @@ public class CourseController {
 
         return courseDao.findAll().stream()
                 .map(course -> CatalogueItem.of(
+                        course, confirmedByCourse.getOrDefault(course.getId(), 0L)))
+                .toList();
+    }
+
+    /**
+     * Vista di gestione dell'admin (maquette {@code 04}, caso d'uso A9): <b>tutte</b> le seance —
+     * passate <b>e</b> future, in ogni stato — con l'occupazione «occupati/max»
+     * ({@code confirmedCount}/{@code maxParticipants}). Superficie <b>distinta</b> dal catalogo
+     * pubblico ({@code /course/catalogue}, che resta scoping-pubblico-futuro con {@code freePlaces}):
+     * l'admin ha bisogno dello storico, il socio no. Projection dedicata {@link AdminCourseItem}, mai
+     * l'entita {@code Course} nuda ne partecipanti/proprietari (RGPD). Filtri opzionali: {@code status}
+     * (enum reale) e {@code coachId} (serve la sezione «Planning» della fiche coach del 37e — evita un
+     * endpoint separato). L'occupazione viene da UNA query aggregata di conteggio (no N+1), come il
+     * catalogo, poi mappata per corso.
+     */
+    @GetMapping("/course/list")
+    @IsAdmin
+    public List<AdminCourseItem> listCourses(@RequestParam(required = false) CourseStatus status,
+                                             @RequestParam(required = false) Integer coachId) {
+        Map<Integer, Long> confirmedByCourse = confirmedCountByCourse();
+
+        return courseDao.findForAdmin(status, coachId).stream()
+                .map(course -> AdminCourseItem.of(
                         course, confirmedByCourse.getOrDefault(course.getId(), 0L)))
                 .toList();
     }
