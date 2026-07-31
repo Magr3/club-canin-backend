@@ -34,6 +34,19 @@ public interface CourseDao extends JpaRepository<Course, Integer> {
     boolean existsUpcomingByCoach(@Param("coachId") Integer coachId, @Param("today") LocalDate today);
 
     /**
+     * Le seance <b>non ancora consumate</b> ({@code date >= today}, oggi incluso — stesso confine
+     * della cascata del 15 e della guardia {@link #existsUpcomingByCoach}) per il <b>catalogo
+     * pubblico</b> ({@code GET /course/catalogue}). Il catalogo e' una superficie da socio, non da
+     * gestore: lo storico (séance passate, in ogni stato) e' materia dell'admin ({@code /course/list},
+     * ticket 34), non del catalogo. A differenza di {@link #findForAdmin} (nessun filtro data) qui le
+     * passate sono <b>escluse</b>: il socio vede solo le séance non ancora passate. Il filtro e' sulla
+     * <b>data</b>, non sullo stato — una futura {@code CANCELLED} resta nel catalogo (sara'
+     * {@code BookingPolicy} a rifiutarne la prenotazione).
+     */
+    @Query("SELECT c FROM Course c WHERE c.date >= :today")
+    List<Course> findUpcoming(@Param("today") LocalDate today);
+
+    /**
      * Le seance animate dal coach ({@code course.coach == coachId}), ordinate per data/ora
      * crescente: il planning del coach (caso d'uso C2). Scoping server-side dal token (anti-IDOR):
      * un coach vede solo le proprie seance, mai quelle altrui.

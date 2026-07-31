@@ -147,13 +147,15 @@ class MemberControllerTest {
         assertThat(statusOf(today)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(past)).isEqualTo(ReservationStatus.CONFIRMED);
 
-        // freePlaces: +1 sui 3 corsi non-passati (8 su 8), invariato sul passato (7 su 8).
+        // freePlaces: +1 sui 3 corsi non-passati (8 su 8). Il posto liberato conferma l'annullamento
+        // via una superficie osservabile. La séance passata non compare nel catalogo pubblico (mostra
+        // solo le future, ticket 22): il suo posto NON liberato è già asserito sopra (past resta
+        // CONFIRMED, riga 148), non serve — né è possibile — riverificarlo dal catalogo.
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(freePlaces(future1).value(8))
                 .andExpect(freePlaces(future2).value(8))
-                .andExpect(freePlaces(today).value(8))
-                .andExpect(freePlaces(past).value(7));
+                .andExpect(freePlaces(today).value(8));
     }
 
     // ---- BANNED: stesso effetto sulle non consumate ----

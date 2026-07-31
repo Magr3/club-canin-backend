@@ -142,16 +142,21 @@ public class CourseController {
     }
 
     /**
-     * Catalogo pubblico (nessun login): elenco delle seance in forma data-minimized, con
-     * {@code freePlaces = maxParticipants - CONFIRMED} calcolato server-side. Non espone
-     * partecipanti ne proprietari (RGPD). I posti liberi vengono da UNA query aggregata di
-     * conteggio (no N+1), poi mappata per corso.
+     * Catalogo pubblico (nessun login): elenco delle sole seance <b>non ancora consumate</b>
+     * ({@code date >= oggi}, oggi incluso — {@link CourseDao#findUpcoming}) in forma data-minimized,
+     * con {@code freePlaces = maxParticipants - CONFIRMED} calcolato server-side. Le passate sono
+     * storia, materia dell'admin ({@code /course/list}), non del socio: il catalogo mostra solo le
+     * séance non ancora passate. Il filtro e' sulla <b>data</b>, non sullo stato: una séance futura
+     * {@code CANCELLED} compare comunque (sara' {@code BookingPolicy} a rifiutarne la prenotazione),
+     * a differenza della direzione «filtro per stato» scartata. Non espone partecipanti ne
+     * proprietari (RGPD). I posti liberi vengono da
+     * UNA query aggregata di conteggio (no N+1), poi mappata per corso.
      */
     @GetMapping("/course/catalogue")
     public List<CatalogueItem> getCatalogue() {
         Map<Integer, Long> confirmedByCourse = confirmedCountByCourse();
 
-        return courseDao.findAll().stream()
+        return courseDao.findUpcoming(LocalDate.now()).stream()
                 .map(course -> CatalogueItem.of(
                         course, confirmedByCourse.getOrDefault(course.getId(), 0L)))
                 .toList();
