@@ -44,8 +44,10 @@ public class Course {
     @JsonView(CourseView.class)
     protected CourseStatus courseStatus;
 
-    @NotNull(groups = {OnCreate.class, OnUpdate.class})
-    @Min(value = 1, groups = {OnCreate.class, OnUpdate.class})
+    // Non modificabile dall'admin (D7: minimo dichiarato ma mai applicato da BookingPolicy; il form non
+    // raccoglie il campo): come courseType è preservato dal record sull'update e defaultato sulla creazione se
+    // assente. Non richiesto nel body — chiederlo @NotNull rifiuterebbe (400) i PUT/POST del FE che non lo mandano.
+    @Min(value = 1, groups = {OnCreate.class})
     @Column(name = "min_participants", nullable = false)
     @JsonView(CourseView.class)
     protected Integer minParticipants;
