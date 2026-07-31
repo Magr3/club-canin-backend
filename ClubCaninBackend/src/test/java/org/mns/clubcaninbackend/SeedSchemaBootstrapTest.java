@@ -1,0 +1,72 @@
+package org.mns.clubcaninbackend;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Guardia anti-deriva <b>seed ↔ schema</b> (bug 39). A differenza di tutti gli altri test — che girano su
+ * <b>H2 con {@code spring.sql.init.mode=never}</b> e quindi <b>non caricano {@code data.sql}</b> — questa
+ * avvia il contesto reale (schema {@code create-drop} dalle entità + seed {@code data.sql}) contro un
+ * <b>Postgres usa-e-getta</b> via Testcontainers. È l'unico punto in cui lo schema reale incontra il seed reale.
+ *
+ * <p>Il solo avvio del contesto coglie i {@code NOT NULL} mancanti nel seed (il difetto 39: {@code coach.status}
+ * aggiunto dal 16 e mai seedato → il boot falliva). In più i <b>conteggi per tabella</b> fanno rosso se una riga
+ * del seed viene persa o duplicata, non solo se manca una colonna.
+ *
+ * <p>Nessun {@code @ActiveProfiles("test")}: userebbe H2 e {@code init.mode=never}, cioè il buco stesso. Qui vale
+ * il profilo di default ({@code ddl-auto=create-drop}, {@code sql.init.mode=always}, {@code defer=true}), con la
+ * connessione dirottata sul container da {@code @ServiceConnection}.
+ */
+@SpringBootTest
+@Testcontainers
+class SeedSchemaBootstrapTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    /**
+     * Conteggi attesi per tabella (censimento del seed, 31 lug 2026). Aggiornali <b>deliberatamente</b> quando
+     * cambi {@code data.sql}: è il punto — la divergenza silenziosa diventa un rosso, non un falso verde.
+     */
+    private static final Map<String, Integer> EXPECTED_ROWS = new LinkedHashMap<>() {{
+        put("app_user", 14);
+        put("member", 8);
+        put("coach", 4);
+        put("breed", 5);
+        put("dog", 14);
+        put("course_type", 4);
+        put("course", 9);
+        put("reservation", 13);
+        put("skill", 6);
+        put("course_type_skill", 3);
+        put("acquired_skill", 13);
+        put("message_thread", 3);
+        put("message", 7);
+    }};
+
+    @Test
+    void il_contesto_si_avvia_e_il_seed_carica_coi_conteggi_attesi() {
+        EXPECTED_ROWS.forEach((table, expected) ->
+                assertThat(count(table)).as("righe nella tabella '%s'", table).isEqualTo(expected));
+    }
+
+    private int count(String table) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+        return n == null ? -1 : n;
+    }
+}

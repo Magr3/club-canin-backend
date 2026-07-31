@@ -37,11 +37,13 @@ INSERT INTO app_user (first_name, last_name, email, phone_number, password, phot
     ('Marie', 'Bernard', 'marie.bernard@club.fr', '0633445566', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-03-15', false),
     ('Pierre', 'Dubois', 'pierre.dubois@club.fr', '0644556677', '$2a$10$qLa58yofEECTboAMuD7jsOnVZS7tvG.ksE1isdlTHWJCM8JolVzEO', NULL, '2024-06-01', false);
 
-INSERT INTO coach (id) VALUES
-    (9),
-    (10),
-    (11),
-    (12);
+-- status obbligatorio (Coach.status NOT NULL, ticket 16): il default d'entita' (ACTIVE) vale per
+-- Hibernate, non per questo INSERT grezzo, quindi va esplicitato o il seed viola il NOT NULL.
+INSERT INTO coach (id, status) VALUES
+    (9, 'ACTIVE'),
+    (10, 'ACTIVE'),
+    (11, 'ACTIVE'),
+    (12, 'ACTIVE');
 
 -- 2 Admins (id 13-14, plain AppUser).
 -- Messagerie: 'admin@club.fr' est l'admin CANONIQUE (contact unique « Club Canin (Administration) »),
