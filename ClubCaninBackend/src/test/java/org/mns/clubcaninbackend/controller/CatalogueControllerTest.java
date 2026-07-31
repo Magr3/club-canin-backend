@@ -112,8 +112,12 @@ class CatalogueControllerTest {
     }
 
     private Course createCourse(int maxParticipants, CourseStatus status) {
+        return createCourse(LocalDate.of(2026, 9, 15), maxParticipants, status);
+    }
+
+    private Course createCourse(LocalDate date, int maxParticipants, CourseStatus status) {
         Course course = new Course();
-        course.setDate(LocalDate.of(2026, 9, 15));
+        course.setDate(date);
         course.setStartTime(LocalTime.of(9, 0));
         course.setEndTime(LocalTime.of(10, 0));
         course.setCourseStatus(status);
@@ -199,5 +203,39 @@ class CatalogueControllerTest {
     void catalogue_is_public_and_returns_200_without_token() throws Exception {
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void catalogue_excludes_past_and_includes_today_and_future() throws Exception {
+        baseData();
+        // Confine «oggi incluso» (stesso della cascata del 15): la passata sparisce, oggi e futuro restano.
+        Course past = createCourse(LocalDate.now().minusDays(1), 8, CourseStatus.OPEN);
+        Course today = createCourse(LocalDate.now(), 8, CourseStatus.OPEN);
+        Course future = createCourse(LocalDate.now().plusDays(1), 8, CourseStatus.OPEN);
+
+        mockMvc.perform(get("/course/catalogue"))
+                .andExpect(status().isOk())
+                // La séance passata NON compare nel catalogo pubblico (è storico, materia dell'admin).
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(past.getId())).doesNotExist())
+                // La séance di oggi (boundary incluso) e quella futura compaiono.
+                .andExpect(jsonPath("$[?(@.id == %d)].id".formatted(today.getId())).value(today.getId()))
+                .andExpect(jsonPath("$[?(@.id == %d)].id".formatted(future.getId())).value(future.getId()));
+    }
+
+    @Test
+    void catalogue_includes_future_cancelled_because_filter_is_by_date_not_status() throws Exception {
+        baseData();
+        // Il filtro del catalogo è sulla DATA, non sullo STATO (scelta contro la direzione B del 22):
+        // una séance futura CANCELLED resta nel catalogo (compare), anche se BookingPolicy la rifiuta
+        // in prenotazione. Questo test blinda la scelta: chi domani aggiungesse un filtro di stato lo
+        // romperebbe qui.
+        Course futureCancelled = createCourse(LocalDate.now().plusDays(3), 8, CourseStatus.CANCELLED);
+
+        mockMvc.perform(get("/course/catalogue"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].id".formatted(futureCancelled.getId()))
+                        .value(futureCancelled.getId()))
+                .andExpect(jsonPath("$[?(@.id == %d)].courseStatus".formatted(futureCancelled.getId()))
+                        .value("CANCELLED"));
     }
 }
