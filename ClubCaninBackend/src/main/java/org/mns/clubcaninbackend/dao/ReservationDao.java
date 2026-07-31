@@ -182,4 +182,30 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             ORDER BY c.date, c.startTime
             """)
     List<Reservation> findByDogIdWithCourse(@Param("dogId") Integer dogId);
+
+    /**
+     * La <b>lista prenotazioni per l'admin</b> ({@code GET /reservation/list}, ticket 35), con cane +
+     * proprietario + séance + tipo caricati in una sola query ({@code JOIN FETCH}, no N+1): la
+     * projection {@link org.mns.clubcaninbackend.dto.AdminReservationItem} ne legge identità del
+     * proprietario, nome/età del cane e id/tipo/data della séance. <b>Tutti gli stati e ogni data</b>
+     * (la label «Terminée» è derivata lato FE da {@code course.date}). I tre filtri sono
+     * <b>opzionali e combinabili</b>: un parametro {@code null} disattiva il predicato relativo
+     * ({@code :param IS NULL OR ...}). {@code memberId} filtra sul proprietario del cane
+     * ({@code dog.owner}, cui la prenotazione appartiene). Ordine per data/ora della séance poi nome
+     * del cane — output stabile.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            JOIN FETCH r.dog d
+            JOIN FETCH d.owner o
+            JOIN FETCH r.course c
+            JOIN FETCH c.courseType
+            WHERE (:courseId IS NULL OR c.id = :courseId)
+              AND (:memberId IS NULL OR o.id = :memberId)
+              AND (:status IS NULL OR r.reservationStatus = :status)
+            ORDER BY c.date, c.startTime, d.name, d.id
+            """)
+    List<Reservation> findForAdmin(@Param("courseId") Integer courseId,
+                                   @Param("memberId") Integer memberId,
+                                   @Param("status") ReservationStatus status);
 }
