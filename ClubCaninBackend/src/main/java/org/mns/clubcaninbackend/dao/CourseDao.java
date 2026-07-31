@@ -77,4 +77,34 @@ public interface CourseDao extends JpaRepository<Course, Integer> {
             """)
     List<Course> findForAdmin(@Param("status") CourseStatus status,
                               @Param("coachId") Integer coachId);
+
+    /**
+     * # séance <b>che effettivamente hanno luogo</b> con {@code date} nell'intervallo <b>inclusivo</b>
+     * {@code [start, end]}: KPI {@code seancesSemaine} del dashboard admin (ticket 36), invocato coi
+     * confini della <b>settimana ISO</b> corrente (lunedì→domenica). Query aggregata ({@code COUNT}), mai
+     * una lista. Conta {@code OPEN} + {@code COMPLETED} ed <b>esclude {@code CANCELLED}</b>: una séance
+     * annullata non ha luogo (nessuno la anima, la cascata del 15/30 ha già liberato i posti), contarla
+     * gonfierebbe il numero con un evento che non accade. Esclusione coerente con gli altri KPI, che già
+     * filtrano per stato ({@code reservationsAVenir} solo CONFIRMED, {@code tauxRemplissage} solo OPEN).
+     */
+    @Query("""
+            SELECT COUNT(c) FROM Course c
+            WHERE c.date BETWEEN :start AND :end
+              AND c.courseStatus <> org.mns.clubcaninbackend.model.CourseStatus.CANCELLED
+            """)
+    long countNonCancelledByDateBetween(@Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /**
+     * <b>Denominatore</b> del {@code tauxRemplissage} (ticket 36): capacità totale ({@code Σ
+     * maxParticipants}) sullo scope <b>séance future {@code OPEN}</b> ({@code date >= today} e
+     * {@code courseStatus = OPEN}) — le iscrizioni aperte, dove il «riempimento» ha senso. Il numeratore
+     * è {@link ReservationDao#countConfirmedInOpenUpcoming}. {@code COALESCE(..., 0)}: nessuna séance in
+     * scope → {@code 0}, così il controller evita la divisione per zero senza gestire un {@code null}.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(c.maxParticipants), 0) FROM Course c
+            WHERE c.courseStatus = org.mns.clubcaninbackend.model.CourseStatus.OPEN
+              AND c.date >= :today
+            """)
+    long sumMaxParticipantsOpenUpcoming(@Param("today") LocalDate today);
 }

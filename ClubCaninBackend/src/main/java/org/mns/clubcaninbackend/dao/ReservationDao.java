@@ -137,4 +137,32 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
               AND r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
             """)
     List<Reservation> findConfirmedByCourse(@Param("courseId") Integer courseId);
+
+    /**
+     * KPI {@code reservationsAVenir} del dashboard admin (ticket 36): # prenotazioni <b>CONFIRMED</b> su
+     * séance <b>non ancora consumate</b> ({@code course.date >= today}, oggi incluso). Query aggregata
+     * ({@code COUNT}), mai una lista. Le {@code CANCELLED} e le passate non contano.
+     */
+    @Query("""
+            SELECT COUNT(r) FROM Reservation r
+            WHERE r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
+              AND r.course.date >= :today
+            """)
+    long countConfirmedUpcoming(@Param("today") LocalDate today);
+
+    /**
+     * <b>Numeratore</b> del {@code tauxRemplissage} (ticket 36): # prenotazioni <b>CONFIRMED</b> sullo
+     * scope <b>séance future {@code OPEN}</b> ({@code course.date >= today} e
+     * {@code course.courseStatus = OPEN}) — stesso perimetro del denominatore
+     * {@link CourseDao#sumMaxParticipantsOpenUpcoming}. Sottoinsieme di {@link #countConfirmedUpcoming}
+     * ristretto alle sole séance {@code OPEN} (esclude COMPLETED/CANCELLED future). Query aggregata,
+     * mai una lista.
+     */
+    @Query("""
+            SELECT COUNT(r) FROM Reservation r
+            WHERE r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
+              AND r.course.courseStatus = org.mns.clubcaninbackend.model.CourseStatus.OPEN
+              AND r.course.date >= :today
+            """)
+    long countConfirmedInOpenUpcoming(@Param("today") LocalDate today);
 }
