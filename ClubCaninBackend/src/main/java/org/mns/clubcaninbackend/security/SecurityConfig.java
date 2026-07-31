@@ -42,6 +42,13 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // L'ERROR dispatch del container (sendError -> /error) non porta il SecurityContext:
+                        // il JwtFilter salta gli ERROR dispatch, quindi su /error la richiesta risulta non
+                        // autenticata e l'entry point sovrascriveva a 401 QUALSIASI errore gia determinato
+                        // (400 di validazione, 403 di access-denied, ...). Aprendo /error, lo status risolto
+                        // riemerge: l'entry point risponde 401 solo per un accesso davvero negato, non mentre
+                        // ri-processa un errore (bug 40, difesa per costruzione della classe intera).
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/course/catalogue",
