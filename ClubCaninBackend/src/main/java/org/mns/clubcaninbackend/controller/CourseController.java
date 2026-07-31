@@ -185,6 +185,10 @@ public class CourseController {
     @JsonView(CourseView.Detail.class)
     public ResponseEntity<Course> createCourse(@RequestBody @Validated(Course.OnCreate.class) Course courseToInsert) {
         courseToInsert.setId(null);
+        // minParticipants non e' raccolto dal form (D7, mai applicato): default neutro se assente (colonna NOT NULL).
+        if (courseToInsert.getMinParticipants() == null) {
+            courseToInsert.setMinParticipants(1);
+        }
         // Un coach INACTIVE non e' assegnabile a una nuova seance (422): invariante server-side.
         coachLifecycleService.assertAssignable(coachIdOf(courseToInsert));
         courseDao.save(courseToInsert);
@@ -229,6 +233,8 @@ public class CourseController {
         courseToUpdate.setId(id);
         // courseType è immutabile: per cambiare tipo si ricrea il corso
         courseToUpdate.setCourseType(optionalCourse.get().getCourseType());
+        // minParticipants non è modificabile (D7): preservato dal record come courseType, ignorato dal body.
+        courseToUpdate.setMinParticipants(optionalCourse.get().getMinParticipants());
 
         // Unico punto di transizione di courseStatus: persistenza e cascata di annullamento delle
         // prenotazioni CONFIRMED vivono nel metier (stessa transazione), mai inline qui. Il conteggio
