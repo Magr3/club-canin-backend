@@ -165,4 +165,21 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
               AND r.course.date >= :today
             """)
     long countConfirmedInOpenUpcoming(@Param("today") LocalDate today);
+
+    /**
+     * L'<b>historique des cours</b> di un cane per la fiche admin (ticket 33): le sue prenotazioni con
+     * séance + tipo + coach caricati in una sola query ({@code JOIN FETCH}, no N+1). <b>Tutti gli
+     * stati e ogni data</b> (passate e future): è la storia completa delle iscrizioni del cane, non un
+     * consuntivo di presenze — la projection espone lo stato della <b>séance</b>
+     * ({@code courseStatus}), non quello della prenotazione. Ordinate per data/ora della séance.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            JOIN FETCH r.course c
+            JOIN FETCH c.courseType
+            JOIN FETCH c.coach
+            WHERE r.dog.id = :dogId
+            ORDER BY c.date, c.startTime
+            """)
+    List<Reservation> findByDogIdWithCourse(@Param("dogId") Integer dogId);
 }
