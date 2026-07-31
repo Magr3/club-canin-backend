@@ -1,0 +1,9 @@
+// SOURCE: club-canin-frontend/src/app/core/skill.service.ts -> validate (POST /acquired-skill)
+// VINCOLANTE: se cambi validate() nel service Angular, aggiorna QUESTO file.
+// coach NON e' inviato dal FE: viene dal token (chiamante = coach titolare della seance del cane).
+// {{dogId}}/{{skillId}} sono riferimenti a dati seed del test.
+{
+  "dog": { "id": {{dogId}} },
+  "skill": { "id": {{skillId}} },
+  "acquisitionDate": "2026-01-15"
+}

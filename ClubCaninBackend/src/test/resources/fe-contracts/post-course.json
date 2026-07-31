@@ -1,0 +1,13 @@
+// SOURCE: club-canin-frontend/src/app/core/course.service.ts -> CoursePayload (POST /course, createCourse)
+// VINCOLANTE: se cambi CoursePayload nel service Angular, aggiorna QUESTO file.
+// minParticipants NON e' inviato dal FE (D7): e' esattamente la classe del bug 38 -- il server lo defaulta.
+// {{coachId}}/{{courseTypeId}} sono riferimenti a dati seed del test, non parte della forma FE.
+{
+  "courseType": { "id": {{courseTypeId}} },
+  "coach": { "id": {{coachId}} },
+  "date": "2027-06-01",
+  "startTime": "09:00",
+  "endTime": "10:00",
+  "maxParticipants": 8,
+  "courseStatus": "OPEN"
+}
