@@ -35,7 +35,11 @@ public class Coach extends AppUser {
      * <p>A differenza del membre non c'e' override di {@code isBanned()}: {@code INACTIVE != BANNED} —
      * un coach inattivo si autentica ancora.
      */
-    @NotNull(groups = {OnCreate.class, OnUpdate.class})
+    // Solo OnUpdate (mirror di Member.memberStatus): il PUT legge status dal body ed e' l'unico punto di
+    // transizione voluto. In create NO — e' forzato ACTIVE dal controller e il default di campo (= ACTIVE)
+    // maschera comunque l'OnCreate (Jackson costruisce new Coach() gia' ACTIVE prima del binding): il
+    // vincolo OnCreate era morto e diceva al client di mandare cio' che il server ignora. Vedi 41b.
+    @NotNull(groups = {OnUpdate.class})
     @Column(name = "status", nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     @JsonView(AppUserView.class)

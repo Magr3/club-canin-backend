@@ -6,7 +6,6 @@ import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -73,20 +72,39 @@ public class AppUser {
     @JsonView(AppUserView.class)
     protected String photo;
 
-    // Server-owned: la data d'iscrizione e' forzata a "adesso" dai controller di creazione (register e
-    // POST /member), non fornita dal client -> nessuna validazione OnCreate qui (esigerla rifiuterebbe con
-    // 400 il payload reale del FE, che non la manda: stessa classe di 38/41). Vedi 41a.
+    // Server-owned per ogni AppUser: la data d'iscrizione e' "adesso", mai dettata dal client -> nessuna
+    // validazione OnCreate qui (esigerla rifiuterebbe con 400 il payload reale del FE, che non la manda:
+    // stessa classe di 38/41). L'invariante "mai null" e' garantita in un punto solo dal @PrePersist sotto
+    // (copre member/coach/user/register), non da N controller separati. Vedi 41a/41b + censimento 42.
     @Column(name = "registration_date", nullable = false)
     @JsonView(AppUserView.class)
     protected LocalDate registrationDate;
 
-    @NotNull(groups = {OnCreate.class})
+    // isAdmin e' server-owned come registrationDate: i controller lo forzano a false in create, l'update lo
+    // preserva dal DB (mai letto dal body), e il default di campo qui vale false. Nessun @NotNull(OnCreate):
+    // sarebbe irraggiungibile (constraint morto) e direbbe al client di mandare cio' che il server ignora.
     @Column(name = "is_admin", nullable = false)
     @JsonView(AppUserView.class)
     protected Boolean isAdmin = false;
 
     @OneToMany(mappedBy = "sender")
     protected List<Message> sentMessages = new ArrayList<>();
+
+    /**
+     * La data d'iscrizione e' server-owned per <b>ogni</b> {@code AppUser} : e' "adesso" al momento della
+     * creazione, mai un valore del client. Garantirla in un punto solo — qui, alla persistenza — evita di
+     * ripetere {@code setRegistrationDate(now())} in ogni controller di creazione ({@code POST /member},
+     * {@code /coach}, {@code /user}, {@code register}) e di dimenticarlo nel prossimo (il buco del 41a su
+     * {@code createCoach}/{@code createUser}). Scatta solo su {@code persist} (insert), non su {@code merge}
+     * (update) : il {@code PUT} preserva la data dal DB e questo callback non la tocca. Se il chiamante l'ha
+     * gia' impostata (es. {@code register}), resta la sua. Vedi 41b + censimento 42.
+     */
+    @PrePersist
+    protected void assignRegistrationDateIfMissing() {
+        if (registrationDate == null) {
+            registrationDate = LocalDate.now();
+        }
+    }
 
     /**
      * Un compte banni ne peut plus s'authentifier (cf. {@code AppUserDetails.isEnabled}).

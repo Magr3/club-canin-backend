@@ -16,7 +16,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -60,15 +59,14 @@ public class MemberController {
     public ResponseEntity<Member> createMember(@RequestBody @Validated(AppUser.OnCreate.class) Member memberToInsert) {
         memberToInsert.setId(null);
         memberToInsert.setIsAdmin(false);
-        // Campi server-owned, forzati come isAdmin (il client non li imposta, non li invia):
-        // - memberStatus: la create nasce sempre ACTIVE, mai dallo stato del body (un client fuori dal form
-        //   non deve poter creare un socio gia' SUSPENDED/BANNED). La sanzione e' esclusiva del PUT /member/{id}
-        //   (metier MemberSuspensionService), unico punto di transizione.
-        // - registrationDate: la data d'iscrizione e' "adesso", non un valore dettato dal chiamante.
-        // Entrambi erano @NotNull(OnCreate) e il payload reale del FE (37d) li omette -> 400: forzarli qui
-        // (e togliere OnCreate dai loro @NotNull) rende accettato il body che il frontend invia davvero.
+        // memberStatus e' server-owned come isAdmin: la create nasce sempre ACTIVE, mai dallo stato del body
+        // (un client fuori dal form non deve poter creare un socio gia' SUSPENDED/BANNED). La sanzione e'
+        // esclusiva del PUT /member/{id} (metier MemberSuspensionService), unico punto di transizione. Era
+        // @NotNull(OnCreate) e il payload reale del FE (37d) lo omette -> 400: forzarlo qui (e togliere
+        // OnCreate dal @NotNull) rende accettato il body che il frontend invia davvero.
+        // registrationDate (anch'essa server-owned) NON si forza piu' qui: la garantisce il @PrePersist su
+        // AppUser, in un punto solo per member/coach/user/register (41b, censimento 42).
         memberToInsert.setMemberStatus(MemberStatus.ACTIVE);
-        memberToInsert.setRegistrationDate(LocalDate.now());
         memberToInsert.setPassword(passwordEncoder.encode(memberToInsert.getPassword()));
         memberDao.save(memberToInsert);
         return new ResponseEntity<>(memberToInsert, HttpStatus.CREATED);
