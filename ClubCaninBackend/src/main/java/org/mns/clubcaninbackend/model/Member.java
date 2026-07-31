@@ -23,7 +23,10 @@ import java.util.List;
 @Entity
 public class Member extends AppUser {
 
-    @NotNull(groups = {OnCreate.class, OnUpdate.class})
+    // Solo OnUpdate: il PUT esige lo stato (il metier legge la transizione voluta). In creazione NO — e'
+    // server-owned, forzato ad ACTIVE dal controller (come isAdmin): esigerlo dal client sul gruppo OnCreate
+    // rifiuterebbe con 400 il body che il FE invia davvero (senza stato). Vedi 41/41a.
+    @NotNull(groups = {OnUpdate.class})
     @Column(name = "member_status", nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     @JsonView(AppUserView.class)

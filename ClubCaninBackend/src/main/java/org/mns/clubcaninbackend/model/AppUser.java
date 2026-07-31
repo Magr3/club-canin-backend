@@ -7,7 +7,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -74,8 +73,9 @@ public class AppUser {
     @JsonView(AppUserView.class)
     protected String photo;
 
-    @NotNull(groups = {OnCreate.class})
-    @PastOrPresent(groups = {OnCreate.class})
+    // Server-owned: la data d'iscrizione e' forzata a "adesso" dai controller di creazione (register e
+    // POST /member), non fornita dal client -> nessuna validazione OnCreate qui (esigerla rifiuterebbe con
+    // 400 il payload reale del FE, che non la manda: stessa classe di 38/41). Vedi 41a.
     @Column(name = "registration_date", nullable = false)
     @JsonView(AppUserView.class)
     protected LocalDate registrationDate;

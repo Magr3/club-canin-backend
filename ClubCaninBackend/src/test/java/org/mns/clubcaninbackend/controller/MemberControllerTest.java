@@ -125,6 +125,58 @@ class MemberControllerTest {
         dog = createDog();
     }
 
+    // ---- 41a: memberStatus e' server-owned (forzato ad ACTIVE in create, come isAdmin) ----
+
+    /**
+     * Difetto A (integrita', 41): lo stato nel body e' <b>ignorato</b>. Un client che fa POST /member con
+     * {@code memberStatus: BANNED} — scavalcando il form — non crea un socio bannato: il controller forza ACTIVE.
+     * Prima del fix la create persisteva lo stato del body (asimmetria con {@code isAdmin} gia' forzato a false).
+     */
+    @Test
+    void post_member_ignora_lo_stato_dal_body_e_forza_active() throws Exception {
+        mockMvc.perform(post("/member")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Jean","lastName":"Valjean","email":"banni@club.fr",
+                                 "phoneNumber":"0600000000","password":"password123","memberStatus":"BANNED"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memberStatus").value("ACTIVE"));
+
+        Member saved = findMemberByEmail("banni@club.fr");
+        assertThat(saved.getMemberStatus()).isEqualTo(MemberStatus.ACTIVE);
+    }
+
+    /**
+     * Difetto B (funzionale, 41 — gemello del 38): il payload che il FE 37d invia <b>davvero</b>
+     * ({@code CreateMemberPayload}: firstName/lastName/email/phoneNumber/password, <b>senza</b> memberStatus)
+     * deve dare 201, non 400. Prima del fix {@code @NotNull(OnCreate)} su memberStatus lo rifiutava — mascherato
+     * dai Vitest FE che mockano l'HTTP. Con {@code @NotNull} solo su OnUpdate + il forcing, il socio nasce ACTIVE.
+     */
+    @Test
+    void post_member_col_payload_reale_del_frontend_senza_stato_da_201_e_active() throws Exception {
+        mockMvc.perform(post("/member")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Sophie","lastName":"Laurent","email":"nouvelle@club.fr",
+                                 "phoneNumber":"0612345678","password":"password123"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.memberStatus").value("ACTIVE"));
+
+        Member saved = findMemberByEmail("nouvelle@club.fr");
+        assertThat(saved.getMemberStatus()).isEqualTo(MemberStatus.ACTIVE);
+    }
+
+    private Member findMemberByEmail(String email) {
+        return memberDao.findAll().stream()
+                .filter(m -> email.equals(m.getEmail()))
+                .findFirst()
+                .orElseThrow();
+    }
+
     // ---- test-firma (c): 2 future + 1 oggi + 1 passata ----
 
     @Test
