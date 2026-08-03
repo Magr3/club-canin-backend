@@ -53,9 +53,11 @@ public class AcquiredSkillController {
     /**
      * Valida una competenza acquisita da un cane (C5, ADR-0005: il feedback del coach è un
      * {@code AcquiredSkill}, non un commento libero). Aperto ad <b>admin OR coach titolare</b>: la
-     * regola d'autorizzazione — coach dal token (mai dal body), verifica di partecipazione, coach
-     * {@code ACTIVE} — vive nel {@link AcquiredSkillService}. 403 se non autorizzato / séance altrui /
-     * coach INACTIVE / Membre; 409 se la coppia {@code (dog, skill)} esiste già; 401 anonimo.
+     * regola d'autorizzazione — coach <b>e data</b> dal server per un coach chiamante (mai dal body),
+     * verifica di partecipazione, coach {@code ACTIVE} — vive nel {@link AcquiredSkillService}.
+     * 403 se non autorizzato / séance altrui / coach INACTIVE / Membre; 409 se la coppia
+     * {@code (dog, skill)} esiste già; 401 anonimo; 400 sul solo percorso admin (coach o data mancante,
+     * data nel futuro).
      */
     @PostMapping("/acquired-skill")
     @JsonView(AcquiredSkillView.class)

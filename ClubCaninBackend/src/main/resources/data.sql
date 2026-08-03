@@ -60,9 +60,10 @@ INSERT INTO breed (name) VALUES
     ('Bulldog Francais'),
     ('Caniche');
 
--- 14 Dogs. date_of_birth RELATIVA a CURRENT_DATE: l'eta (mesi) e ~ l'intervallo indicato + il
--- lead-time del corso (~2 mesi) alla data del corso. id 1-10: adulti (> 24 mesi). id 11-14:
--- cuccioli/giovani per coprire tutte le fasce. Margini ampi dai bordi banda: robusti al mese reale.
+-- 14 Dogs. date_of_birth RELATIVA a CURRENT_DATE: l'eta (mesi) alla data del corso e ~ l'intervallo
+-- indicato + il lead-time di QUELLA seance (0 per la seance 1, che e oggi; ~2 mesi per le seance 2-5).
+-- id 1-10: adulti (> 24 mesi). id 11-14: cuccioli/giovani per coprire tutte le fasce.
+-- Margini ampi dai bordi banda: robusti al mese reale.
 INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, owner_id, breed_id) VALUES
     ('Rex', 'MALE', (CURRENT_DATE - INTERVAL '52 months')::date, NULL, NULL, 1, 2),               -- ~52 mesi (adulto)
     ('Luna', 'FEMALE', (CURRENT_DATE - INTERVAL '37 months')::date, 'Allergie au poulet', NULL, 1, 1), -- ~37 mesi (adulto)
@@ -74,8 +75,8 @@ INSERT INTO dog (name, sex, date_of_birth, medical_notes, photo, owner_id, breed
     ('Oscar', 'MALE', (CURRENT_DATE - INTERVAL '46 months')::date, 'Regime special', NULL, 7, 3), -- ~46 mesi (adulto)
     ('Daisy', 'FEMALE', (CURRENT_DATE - INTERVAL '28 months')::date, NULL, NULL, 7, 5),          -- ~28 mesi (adulto)
     ('Bruno', 'MALE', (CURRENT_DATE - INTERVAL '55 months')::date, NULL, NULL, 8, 2),            -- ~55 mesi (adulto, owner BANNED)
-    ('Filou', 'MALE', (CURRENT_DATE - INTERVAL '2 months')::date, NULL, NULL, 1, 4),             -- ~3 mesi al corso (cucciolo, fascia 0-5)
-    ('Nino', 'MALE', (CURRENT_DATE - INTERVAL '1 month')::date, NULL, NULL, 2, 5),               -- ~2 mesi al corso (cucciolo, fascia 0-5)
+    ('Filou', 'MALE', (CURRENT_DATE - INTERVAL '3 months')::date, NULL, NULL, 1, 4),             -- ~3 mesi alla seance 1 (oggi): cucciolo, fascia 0-5, e coerente col messaggio di Mario ("chiot de 3 mois")
+    ('Nino', 'MALE', (CURRENT_DATE - INTERVAL '2 months')::date, NULL, NULL, 2, 5),              -- ~2 mesi alla seance 1 (oggi): cucciolo, fascia 0-5, e l'eta minima annunciata dal coach ("des 2 mois")
     ('Gribouille', 'FEMALE', (CURRENT_DATE - INTERVAL '7 months')::date, NULL, NULL, 3, 1),      -- ~8 mesi al corso (fascia 6-12)
     ('Junior', 'MALE', (CURRENT_DATE - INTERVAL '16 months')::date, NULL, NULL, 5, 3);           -- ~18 mesi al corso (fascia 12-24)
 
@@ -89,14 +90,25 @@ INSERT INTO course_type (name, description, age_min, age_max, image) VALUES
 
 -- Seances (course). id = ordine di insert. Date RELATIVE a CURRENT_DATE.
 -- Future OPEN con posti liberi (1-4), piena (5), annullata/non-OPEN (6), quasi piena (7), passate (8-9).
+--
+-- SETTIMANA CORRENTE (demo/soutenance). Le seance 1, 6 e 7 sono ancorate alla settimana in corso, non a
+-- un offset libero: senza di esse il riquadro « Cette semaine » del tableau de bord coach apre su 0/0/0%
+-- e il planning si apre sulla seance piu vecchia. L'ancoraggio usa date_trunc('week', ...) — che in
+-- Postgres cade sul LUNEDI, la stessa convenzione delle bornes lun->dim calcolate dal frontend
+-- (coach/dashboard.ts, weekBounds) — e non un CURRENT_DATE + n giorni, che a seconda del giorno di
+-- esecuzione scivolerebbe nella settimana successiva.
+--   * seance 1 -> OGGI: e la « prochaine seance » del coach 9 e resta FUTURA (BookingPolicy verifica
+--     isBefore(today): oggi non e passato), quindi i casi 1/3/4 e il successo di Nino restano validi.
+--   * seance 6 e 7 -> DOMENICA di questa settimana (lunedi + 6): sempre >= oggi qualunque sia il giorno
+--     corrente, quindi restano future come richiedono i casi 6 e 2 senza dipendere dal giorno del run.
 INSERT INTO course (date, course_status, min_participants, max_participants, start_time, end_time, coach_id, course_type_id) VALUES
-    ((CURRENT_DATE + INTERVAL '60 days')::date, 'OPEN', 2, 8, '09:00', '10:00', 9, 1),   -- 1: Ecole du chiot, posti liberi (Filou gia CONFIRMED -> duplicato; Nino puo prenotare)
+    (CURRENT_DATE, 'OPEN', 2, 8, '09:00', '10:00', 9, 1),   -- 1: Ecole du chiot, OGGI, posti liberi (Filou gia CONFIRMED -> duplicato; Nino puo prenotare)
     ((CURRENT_DATE + INTERVAL '61 days')::date, 'OPEN', 2, 6, '10:30', '11:30', 10, 2),  -- 2: Education de base, posti liberi
     ((CURRENT_DATE + INTERVAL '62 days')::date, 'OPEN', 2, 8, '14:00', '15:30', 11, 3),  -- 3: Education intermediaire, posti liberi
     ((CURRENT_DATE + INTERVAL '63 days')::date, 'OPEN', 2, 8, '16:00', '17:00', 12, 4),  -- 4: Adulte (requiredSkills) -> caso 8: Max ok, Rex no
     ((CURRENT_DATE + INTERVAL '65 days')::date, 'OPEN', 2, 3, '09:00', '10:00', 12, 4),  -- 5: Adulte, PIENA (3 CONFIRMED == max, status OPEN)
-    ((CURRENT_DATE + INTERVAL '67 days')::date, 'CANCELLED', 2, 4, '11:00', '12:00', 9, 4),   -- 6: Adulte, status non OPEN (CANCELLED)
-    ((CURRENT_DATE + INTERVAL '70 days')::date, 'OPEN', 2, 4, '14:00', '15:00', 12, 4),  -- 7: Adulte, quasi piena (3 CONFIRMED, 1 libero)
+    ((date_trunc('week', CURRENT_DATE)::date + 6), 'CANCELLED', 2, 4, '11:00', '12:00', 9, 4),   -- 6: Adulte, DOMENICA di questa settimana, status non OPEN (CANCELLED) -> badge « Annulee » nel planning coach
+    ((date_trunc('week', CURRENT_DATE)::date + 6), 'OPEN', 2, 4, '14:00', '15:00', 12, 4),  -- 7: Adulte, DOMENICA di questa settimana, quasi piena (3 CONFIRMED, 1 libero)
     ((CURRENT_DATE - INTERVAL '90 days')::date, 'COMPLETED', 2, 8, '09:00', '10:00', 9, 1), -- 8: PASSATA (+ status non OPEN)
     ((CURRENT_DATE - INTERVAL '60 days')::date, 'CANCELLED', 2, 6, '09:00', '10:30', 10, 2); -- 9: passata e annullata
 

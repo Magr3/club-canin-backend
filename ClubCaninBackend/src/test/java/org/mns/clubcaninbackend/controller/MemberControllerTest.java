@@ -125,6 +125,49 @@ class MemberControllerTest {
         dog = createDog();
     }
 
+    // ---- unicita' dell'email in create: 409, non 500 ----
+
+    /**
+     * <b>Il difetto.</b> {@code POST /member} non verificava l'unicita' dell'email (a differenza di
+     * {@code POST /api/auth/register}), quindi la violazione dell'indice UNIQUE su {@code app_user.email}
+     * risaliva come {@code DataIntegrityViolationException} che il {@code DataIntegrityExceptionHandler}
+     * <b>rilancia</b> deliberatamente per le violazioni non-FK &rarr; <b>500</b>. Il formulaire admin ha da
+     * sempre un ramo {@code 409} «email deja utilisee» che restava <b>codice morto</b>, e l'admin leggeva un
+     * generico «La creation a echoue» con uno stack in console. Ripetere un'email e' l'errore piu' probabile
+     * di una demo.
+     */
+    @Test
+    void creating_a_member_with_an_existing_email_is_conflict_not_server_error() throws Exception {
+        // owner@club.fr esiste gia' (creato nel setUp)
+        mockMvc.perform(post("/member")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Jean","lastName":"Doublon","email":"owner@club.fr",
+                                 "phoneNumber":"0600000000","password":"password123"}
+                                """))
+                .andExpect(status().isConflict());
+
+        // Nessuna scrittura: il socio esistente resta l'unico su quell'email, col suo nome.
+        assertThat(findMemberByEmail("owner@club.fr").getLastName()).isEqualTo("Curie");
+    }
+
+    /**
+     * L'unicita' e' su <b>tutti</b> gli AppUser, non per sottotipo: l'email di un coach non e' riutilizzabile
+     * per un socio. Per questo il controllo va su {@code AppUserDao}, non su {@code MemberDao}.
+     */
+    @Test
+    void creating_a_member_with_an_existing_coach_email_is_conflict() throws Exception {
+        mockMvc.perform(post("/member")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Jean","lastName":"Doublon","email":"coach@club.fr",
+                                 "phoneNumber":"0600000000","password":"password123"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
     // ---- 41a: memberStatus e' server-owned (forzato ad ACTIVE in create, come isAdmin) ----
 
     /**
