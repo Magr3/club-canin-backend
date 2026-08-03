@@ -16,10 +16,12 @@ import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Course;
 import org.mns.clubcaninbackend.model.CourseStatus;
 import org.mns.clubcaninbackend.model.Reservation;
+import org.mns.clubcaninbackend.model.ReservationStatus;
 import org.mns.clubcaninbackend.security.AppUserDetails;
 import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.service.CoachLifecycleService;
 import org.mns.clubcaninbackend.service.CourseCancellationService;
+import org.mns.clubcaninbackend.service.CourseCapacityException;
 import org.mns.clubcaninbackend.view.CourseView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -220,6 +222,18 @@ public class CourseController {
 
         if (optionalCourse.isEmpty()) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+
+        // Capienza: maxParticipants non puo' scendere sotto le prenotazioni gia' CONFIRMED. Senza questa
+        // guardia l'admin poteva portare una seance piena da 8 a 3 e produrre un'occupazione impossibile
+        // («6/3» nella lista) e freePlaces NEGATIVO nel catalogo pubblico (CatalogueItem: max - confirmed,
+        // senza clamp). Si difende l'invariante in scrittura: clampare in lettura avrebbe solo nascosto
+        // il dato incoerente. Nessuna prenotazione confermata viene mai espulsa per far posto.
+        long confirmed = reservationDao.countByCourseAndStatus(id, ReservationStatus.CONFIRMED);
+        if (courseToUpdate.getMaxParticipants() != null && courseToUpdate.getMaxParticipants() < confirmed) {
+            throw new CourseCapacityException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Impossible de réduire la capacité à %d : la séance compte déjà %d inscription(s) confirmée(s)."
+                            .formatted(courseToUpdate.getMaxParticipants(), confirmed));
         }
 
         // Guardia solo se il coach cambia davvero: un coach INACTIVE non e' assegnabile (422). Non si

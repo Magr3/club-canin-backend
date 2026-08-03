@@ -1,6 +1,7 @@
 package org.mns.clubcaninbackend.controller;
 
 import com.fasterxml.jackson.annotation.JsonView;
+import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.dao.MemberDao;
 import org.mns.clubcaninbackend.dto.MemberUpdateResult;
 import org.mns.clubcaninbackend.model.AppUser;
@@ -25,13 +26,16 @@ import java.util.Optional;
 public class MemberController {
 
     protected MemberDao memberDao;
+    protected AppUserDao appUserDao;
     protected PasswordEncoder passwordEncoder;
     protected MemberSuspensionService memberSuspensionService;
 
     @Autowired
-    public MemberController(MemberDao memberDao, PasswordEncoder passwordEncoder,
+    public MemberController(MemberDao memberDao, AppUserDao appUserDao,
+                           PasswordEncoder passwordEncoder,
                            MemberSuspensionService memberSuspensionService) {
         this.memberDao = memberDao;
+        this.appUserDao = appUserDao;
         this.passwordEncoder = passwordEncoder;
         this.memberSuspensionService = memberSuspensionService;
     }
@@ -58,6 +62,15 @@ public class MemberController {
     @JsonView(AppUserView.Detail.class)
     public ResponseEntity<Member> createMember(@RequestBody @Validated(AppUser.OnCreate.class) Member memberToInsert) {
         memberToInsert.setId(null);
+        // Unicita' dell'email: verificata QUI, come fa gia' POST /api/auth/register (AuthController).
+        // Senza, la violazione dell'indice UNIQUE su app_user.email risaliva come DataIntegrityViolation
+        // che il DataIntegrityExceptionHandler rilancia deliberatamente per le violazioni NON-FK -> 500,
+        // mentre il formulaire admin ha da sempre un ramo 409 «email deja utilisee» che restava codice
+        // morto. Il controllo e' su AppUserDao, non sul DAO del sottotipo: l'email e' unica su TUTTI gli
+        // AppUser (socio, coach, admin), non per tipo.
+        if (appUserDao.existsByEmail(memberToInsert.getEmail())) {
+            return new ResponseEntity<>(HttpStatus.CONFLICT);
+        }
         memberToInsert.setIsAdmin(false);
         // memberStatus e' server-owned come isAdmin: la create nasce sempre ACTIVE, mai dallo stato del body
         // (un client fuori dal form non deve poter creare un socio gia' SUSPENDED/BANNED). La sanzione e'

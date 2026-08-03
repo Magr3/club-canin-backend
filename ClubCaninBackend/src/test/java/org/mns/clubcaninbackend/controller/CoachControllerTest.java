@@ -252,6 +252,27 @@ class CoachControllerTest {
                 .isEqualTo(CoachStatus.ACTIVE);
     }
 
+    // ---- unicita' dell'email in create: 409, non 500 ----
+
+    /**
+     * <b>Il difetto.</b> {@code POST /coach} non verificava l'unicita' dell'email (a differenza di
+     * {@code POST /api/auth/register}), quindi la violazione dell'indice UNIQUE su {@code app_user.email}
+     * risaliva come {@code DataIntegrityViolationException} che il {@code DataIntegrityExceptionHandler}
+     * <b>rilancia</b> per le violazioni non-FK &rarr; <b>500</b>, mentre il formulaire admin aveva gia' un
+     * ramo {@code 409} rimasto codice morto.
+     */
+    @Test
+    void creating_a_coach_with_an_existing_email_is_conflict_not_server_error() throws Exception {
+        mockMvc.perform(post("/coach")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Paul","lastName":"Doublon","email":"admin@club.fr",
+                                 "password":"password123"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
     // ---- creazione: lo stato nel body e' ignorato, forzato ACTIVE ----
 
     @Test

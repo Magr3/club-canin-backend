@@ -1,6 +1,7 @@
 package org.mns.clubcaninbackend.controller;
 
 import com.fasterxml.jackson.annotation.JsonView;
+import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.dao.CoachDao;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
@@ -24,13 +25,16 @@ import java.util.Optional;
 public class CoachController {
 
     protected CoachDao coachDao;
+    protected AppUserDao appUserDao;
     protected PasswordEncoder passwordEncoder;
     protected CoachLifecycleService coachLifecycleService;
 
     @Autowired
-    public CoachController(CoachDao coachDao, PasswordEncoder passwordEncoder,
+    public CoachController(CoachDao coachDao, AppUserDao appUserDao,
+                           PasswordEncoder passwordEncoder,
                            CoachLifecycleService coachLifecycleService) {
         this.coachDao = coachDao;
+        this.appUserDao = appUserDao;
         this.passwordEncoder = passwordEncoder;
         this.coachLifecycleService = coachLifecycleService;
     }
@@ -57,6 +61,15 @@ public class CoachController {
     @JsonView(AppUserView.class)
     public ResponseEntity<Coach> createCoach(@RequestBody @Validated(AppUser.OnCreate.class) Coach coachToInsert) {
         coachToInsert.setId(null);
+        // Unicita' dell'email: verificata QUI, come fa gia' POST /api/auth/register (AuthController).
+        // Senza, la violazione dell'indice UNIQUE su app_user.email risaliva come DataIntegrityViolation
+        // che il DataIntegrityExceptionHandler rilancia deliberatamente per le violazioni NON-FK -> 500,
+        // mentre il formulaire admin ha da sempre un ramo 409 «email deja utilisee» che restava codice
+        // morto. Il controllo e' su AppUserDao, non sul DAO del sottotipo: l'email e' unica su TUTTI gli
+        // AppUser (socio, coach, admin), non per tipo.
+        if (appUserDao.existsByEmail(coachToInsert.getEmail())) {
+            return new ResponseEntity<>(HttpStatus.CONFLICT);
+        }
         coachToInsert.setIsAdmin(false);
         // Un coach nasce sempre ACTIVE (come isAdmin=false): un eventuale valore nel body e' ignorato.
         coachToInsert.setStatus(CoachStatus.ACTIVE);
