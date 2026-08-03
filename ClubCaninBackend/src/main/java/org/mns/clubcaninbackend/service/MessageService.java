@@ -99,12 +99,17 @@ public class MessageService {
                 .toList();
     }
 
-    /** Le conversazioni del chiamante (scoping-per-utente), la piu' recente in cima. */
+    /**
+     * Le conversazioni del chiamante (scoping-per-utente), la piu' recente in cima. A parita' di
+     * {@code lastMessageAt} — possibile, l'orologio ha risoluzione finita — decide l'id del thread,
+     * cosi l'ordine di visualizzazione e' stabile invece che indefinito.
+     */
     @Transactional(readOnly = true)
     public List<ThreadSummaryDto> listThreads(AppUser me) {
         return threadDao.findByUserLow_IdOrUserHigh_Id(me.getId(), me.getId()).stream()
                 .sorted(Comparator.comparing(MessageThread::getLastMessageAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(MessageThread::getId, Comparator.reverseOrder()))
                 .map(thread -> toSummary(thread, me))
                 .toList();
     }
@@ -155,9 +160,12 @@ public class MessageService {
         MessageThread thread = loadThread(threadId);
         messagePolicy.evaluateAccess(me, thread)
                 .ifPresent(reason -> { throw new MessageException(reason); });
-        thread.bumpReadAt(me, LocalDateTime.now());
-        threadDao.save(thread);
-        return toDetail(thread, me);
+        List<Message> messages = messageDao.findByThreadOrderByIdAsc(thread);
+        lastOf(messages).ifPresent(last -> {
+            thread.markReadUpTo(me, last.getId());
+            threadDao.save(thread);
+        });
+        return toDetail(thread, me, messages);
     }
 
     /** Invia un messaggio in una conversazione esistente (solo se partecipante). Mittente dal token. */
@@ -173,9 +181,11 @@ public class MessageService {
     // ---- helper ----
 
     /**
-     * Appende un messaggio al thread e ne aggiorna lo stato: {@code lastMessageAt} = ora e
-     * {@code lastReadAt} del mittente = ora (chi invia ha "letto" fino al proprio messaggio).
-     * Condiviso tra {@link #sendToRecipient} (primo messaggio) e {@link #postMessage} (successivi).
+     * Appende un messaggio al thread e ne aggiorna lo stato: {@code lastMessageAt} = ora e progresso
+     * di lettura del mittente = <b>il messaggio appena creato</b> (chi invia ha "letto" fino al
+     * proprio messaggio). Condiviso tra {@link #sendToRecipient} (primo messaggio) e
+     * {@link #postMessage} (successivi). {@code sentAt} resta l'ora dell'orologio: e' il dato
+     * mostrato all'utente, non decide piu' ne' l'ordine ne' {@code hasNew}.
      */
     private Message appendMessage(MessageThread thread, AppUser sender, String content, LocalDateTime now) {
         Message message = new Message();
@@ -186,7 +196,7 @@ public class MessageService {
         message = messageDao.save(message);
 
         thread.setLastMessageAt(now);
-        thread.bumpReadAt(sender, now);
+        thread.markReadUpTo(sender, message.getId());
         threadDao.save(thread);
         return message;
     }
@@ -221,18 +231,23 @@ public class MessageService {
     }
 
     private ThreadSummaryDto toSummary(MessageThread thread, AppUser me) {
-        boolean lastFromMe = messageDao.findTopByThreadOrderBySentAtDesc(thread)
-                .map(last -> sameId(last.getSender(), me))
-                .orElse(false);
+        Message lastMessage = messageDao.findTopByThreadOrderByIdDesc(thread).orElse(null);
+        boolean lastFromMe = lastMessage != null && sameId(lastMessage.getSender(), me);
         return new ThreadSummaryDto(thread.getId(), interlocutor(thread, me),
-                thread.getLastMessageAt(), lastFromMe, hasNew(thread, me));
+                thread.getLastMessageAt(), lastFromMe, hasNew(thread, me, lastMessage));
     }
 
-    private ThreadDetailDto toDetail(MessageThread thread, AppUser me) {
-        List<MessageDto> messages = messageDao.findByThreadOrderBySentAtAsc(thread).stream()
+    private ThreadDetailDto toDetail(MessageThread thread, AppUser me, List<Message> messages) {
+        List<MessageDto> dtos = messages.stream()
                 .map(message -> toMessageDto(message, me))
                 .toList();
-        return new ThreadDetailDto(thread.getId(), interlocutor(thread, me), hasNew(thread, me), messages);
+        return new ThreadDetailDto(thread.getId(), interlocutor(thread, me),
+                hasNew(thread, me, lastOf(messages).orElse(null)), dtos);
+    }
+
+    /** L'ultimo messaggio di una lista gia' ordinata per id crescente. */
+    private Optional<Message> lastOf(List<Message> messages) {
+        return messages.isEmpty() ? Optional.empty() : Optional.of(messages.get(messages.size() - 1));
     }
 
     private MessageDto toMessageDto(Message message, AppUser me) {
@@ -245,14 +260,18 @@ public class MessageService {
         return new InterlocutorDto(displayName(other), UserRole.of(other).name());
     }
 
-    /** Vero se il thread ha un ultimo messaggio non ancora letto da {@code me} (fatto derivato). */
-    private boolean hasNew(MessageThread thread, AppUser me) {
-        LocalDateTime lastMessageAt = thread.getLastMessageAt();
-        if (lastMessageAt == null) {
+    /**
+     * Vero se l'ultimo messaggio del thread viene <b>dopo</b> quello letto da {@code me} (fatto
+     * derivato). Il confronto e' sull'id — monotono e unico — non sugli istanti: chi invia e' segnato
+     * letto fino al proprio messaggio, quindi con i timestamp lo stesso valore avrebbe dovuto
+     * significare «letto» per il mittente e «non letto» per il destinatario.
+     */
+    private boolean hasNew(MessageThread thread, AppUser me, Message lastMessage) {
+        if (lastMessage == null) {
             return false;
         }
-        LocalDateTime myLastReadAt = thread.lastReadAtOf(me);
-        return myLastReadAt == null || lastMessageAt.isAfter(myLastReadAt);
+        Integer myLastReadMessageId = thread.lastReadMessageIdOf(me);
+        return myLastReadMessageId == null || lastMessage.getId() > myLastReadMessageId;
     }
 
     /** Nome visualizzato: mascherato per gli admin, nome reale altrimenti. */

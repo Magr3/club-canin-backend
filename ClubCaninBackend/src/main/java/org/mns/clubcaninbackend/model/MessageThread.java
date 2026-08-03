@@ -14,9 +14,21 @@ import java.time.LocalDateTime;
  * {@code unique(user_low_id, user_high_id)}: cosi una coppia non ordinata ha <b>una sola</b> riga
  * e un secondo messaggio alla stessa persona ricade nello stesso thread (get-or-create).
  *
- * <p>Lo stato di lettura vive qui, non sul messaggio: {@code lowLastReadAt}/{@code highLastReadAt}
- * sono l'ultima apertura del thread da parte del partecipante low/high; {@code lastMessageAt}
- * l'istante dell'ultimo messaggio. {@code hasNew} e' derivato da questi (nessuna colonna).
+ * <p>Lo stato di lettura vive qui, non sul messaggio: {@code lowLastReadMessageId}/
+ * {@code highLastReadMessageId} sono l'<b>ultimo messaggio letto</b> dal partecipante low/high;
+ * {@code lastMessageAt} l'istante dell'ultimo messaggio. {@code hasNew} e' derivato da questi
+ * (nessuna colonna).
+ *
+ * <p>Il progresso di lettura e' un <b>id di messaggio, non un istante</b>: un timestamp non puo'
+ * esprimerlo, perche' allo <b>stesso istante</b> devono valere due verita' opposte — «letto» per il
+ * mittente (che ha letto fino al proprio messaggio) e «non letto» per il destinatario che quel
+ * messaggio l'ha appena ricevuto. Con l'orologio a risoluzione finita i due casi sono
+ * indistinguibili e un messaggio arrivato nello stesso scatto di una lettura veniva inghiottito;
+ * con l'IDENTITY, monotono e unico, la relazione «viene dopo» e' esatta.
+ *
+ * <p>Le due colonne sono {@code Integer} semplici e <b>non</b> una {@code @ManyToOne} verso
+ * {@link Message}: e' un valore di avanzamento, non un'associazione da navigare, e una FK vera
+ * renderebbe le due tabelle mutuamente referenziali ({@code message.thread_id} punta gia' qui).
  */
 @Getter
 @Setter
@@ -40,11 +52,11 @@ public class MessageThread {
             foreignKey = @ForeignKey(name = "fk_thread_user_high"))
     protected AppUser userHigh;
 
-    @Column(name = "low_last_read_at")
-    protected LocalDateTime lowLastReadAt;
+    @Column(name = "low_last_read_message_id")
+    protected Integer lowLastReadMessageId;
 
-    @Column(name = "high_last_read_at")
-    protected LocalDateTime highLastReadAt;
+    @Column(name = "high_last_read_message_id")
+    protected Integer highLastReadMessageId;
 
     @Column(name = "last_message_at")
     protected LocalDateTime lastMessageAt;
@@ -59,17 +71,17 @@ public class MessageThread {
         return sameId(userLow, me) ? userHigh : userLow;
     }
 
-    /** L'ultima lettura di {@code me} (colonna low/high a seconda della sua posizione). */
-    public LocalDateTime lastReadAtOf(AppUser me) {
-        return sameId(userLow, me) ? lowLastReadAt : highLastReadAt;
+    /** L'ultimo messaggio letto da {@code me} (colonna low/high a seconda della sua posizione). */
+    public Integer lastReadMessageIdOf(AppUser me) {
+        return sameId(userLow, me) ? lowLastReadMessageId : highLastReadMessageId;
     }
 
-    /** Segna {@code me} come "letto fino a" {@code when} (verbo di dominio: segnare come letto). */
-    public void bumpReadAt(AppUser me, LocalDateTime when) {
+    /** Segna {@code me} come "letto fino al" messaggio {@code messageId} (verbo di dominio). */
+    public void markReadUpTo(AppUser me, Integer messageId) {
         if (sameId(userLow, me)) {
-            lowLastReadAt = when;
+            lowLastReadMessageId = messageId;
         } else {
-            highLastReadAt = when;
+            highLastReadMessageId = messageId;
         }
     }
 
