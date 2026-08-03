@@ -27,9 +27,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Nessun {@code @ActiveProfiles("test")}: userebbe H2 e {@code init.mode=never}, cioè il buco stesso. Qui vale
  * il profilo di default ({@code ddl-auto=create-drop}, {@code sql.init.mode=always}, {@code defer=true}), con la
  * connessione dirottata sul container da {@code @ServiceConnection}.
+ *
+ * <p><b>Richiede Docker.</b> {@code disabledWithoutDocker = true} rende la dipendenza <b>dichiarata</b>: senza un
+ * daemon la classe viene <b>saltata</b> (skipped) e la build resta verde, invece di fallire con
+ * {@code IllegalStateException: Could not find a valid Docker environment} — una suite rossa per assenza di Docker
+ * sembra un difetto del codice e non lo è. Il rovescio va letto: <b>quando è saltata, il seed non è verificato su
+ * quella macchina</b>, e nessun altro test lo verifica (gli altri girano su H2 con {@code sql.init.mode=never}).
+ * Per questo il nome del test dice cosa si perde saltandolo, e il conteggio «Skipped: 1» va guardato.
  */
 @SpringBootTest
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 class SeedSchemaBootstrapTest {
 
     @Container
@@ -60,7 +67,7 @@ class SeedSchemaBootstrapTest {
     }};
 
     @Test
-    void il_contesto_si_avvia_e_il_seed_carica_coi_conteggi_attesi() {
+    void il_contesto_si_avvia_e_il_seed_carica_coi_conteggi_attesi_RICHIEDE_DOCKER() {
         EXPECTED_ROWS.forEach((table, expected) ->
                 assertThat(count(table)).as("righe nella tabella '%s'", table).isEqualTo(expected));
     }
