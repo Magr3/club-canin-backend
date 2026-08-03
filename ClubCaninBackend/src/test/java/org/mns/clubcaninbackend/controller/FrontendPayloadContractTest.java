@@ -30,9 +30,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -83,6 +89,8 @@ class FrontendPayloadContractTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
+    /** Il routing di Spring, interrogato direttamente dalla guardia sui path (48): niente auth, niente DB. */
+    @Autowired RequestMappingHandlerMapping handlerMapping;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired AppUserDao appUserDao;
     @Autowired MemberDao memberDao;
@@ -208,6 +216,79 @@ class FrontendPayloadContractTest {
         // Ne' 400 (campo mancante) ne' 500 (campo server-owned non forzato): il body reale del FE non e'
         // rifiutato come malformato. Un codice di dominio previsto (qui 403) e' ammesso.
         assertThat(statusCode).isNotEqualTo(400).isNotEqualTo(500);
+    }
+
+    /**
+     * Guardia di contratto FE&harr;BE sui <b>PATH</b> (ticket 48). Sorella della guardia sui payload qui sopra,
+     * stessa classe di difetto con una faccia nuova: <code>SkillService.getCatalog()</code> chiamava
+     * <code>GET /skill</code>, che il backend <b>non instrada</b> (<code>/skill</code> esiste ma solo per
+     * <code>POST</code> &rarr; <b>405</b>, non 404 &mdash; un path puo' esistere per un verbo e non per un
+     * altro). L'errore era inghiottito dal chiamante, quindi il menu di validation de competence del coach
+     * restava <b>sempre vuoto e silenzioso</b>. Il 42 copriva i payload, non i path.
+     *
+     * <p><b>Perche' l'HandlerMapping e non un probe MockMvc per endpoint:</b> qui si testa l'<b>instradamento</b>,
+     * che e' cio' che era rotto, senza trascinare autorizzazione, bean-validation e dati di contesto &mdash; un
+     * probe fallirebbe per ragioni <i>estranee</i> alla domanda «questo path esiste?». Inoltre un <code>404</code>
+     * di risposta e' <b>ambiguo</b> (path non mappato <i>oppure</i> entita' inesistente: nel censimento del 48
+     * <code>DELETE /coach/99</code> e un path inventato davano lo stesso codice), mentre
+     * <code>getHandler()</code> risponde esattamente alla domanda. E il verbo sbagliato solleva
+     * <code>HttpRequestMethodNotSupportedException</code>, che <b>e'</b> il caso <code>GET /skill</code>.
+     *
+     * <p><b>Perche' una fixture trascritta a mano:</b> i due applicativi sono repo git <b>indipendenti</b>, quindi
+     * questo test non puo' leggere i <code>.ts</code> del frontend. Stesso vincolo e stessa soluzione delle
+     * fixture di payload: header <code>SOURCE</code> + riga <code>VINCOLANTE</code> in
+     * <code>fe-contracts/paths.txt</code>.
+     *
+     * <p><b>Perche' tutte le rotte e non solo quella rotta:</b> il valore della rete e' la <b>non-regressione</b>
+     * sulle 43 che funzionano; asserire quella che sappiamo gia' rotta sarebbe un promemoria, non una guardia.
+     */
+    @Test
+    void i_path_chiamati_dal_frontend_sono_instradati() throws Exception {
+        List<String> nonInstradati = new ArrayList<>();
+
+        for (String line : feContractLines("paths.txt")) {
+            String[] parts = line.split("\\s+", 2);
+            String method = parts[0];
+            String path = parts[1].trim();
+
+            MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+            Object handler;
+            try {
+                handler = handlerMapping.getHandler(request);
+            } catch (HttpRequestMethodNotSupportedException e) {
+                // Il path esiste, ma NON per questo verbo: e' esattamente il 405 di GET /skill.
+                nonInstradati.add(method + " " + path + "  (405: il path esiste, ma non per " + method + ")");
+                continue;
+            }
+            if (handler == null) {
+                nonInstradati.add(method + " " + path + "  (404: nessun mapping per questo path)");
+            }
+        }
+
+        assertThat(nonInstradati)
+                .as("Path chiamati dai service Angular che il backend NON instrada. "
+                        + "O il frontend chiama il path sbagliato, o il backend ha rimosso/rinominato la rotta, "
+                        + "o fe-contracts/paths.txt non e' stato aggiornato dopo un cambio nei service (vedi la "
+                        + "riga VINCOLANTE della fixture).")
+                .isEmpty();
+    }
+
+    /**
+     * Righe utili di una fixture di contratto FE: scarta i commenti ({@code #} per {@code paths.txt},
+     * {@code //} per le fixture JSON) e le righe vuote. I commenti dichiarano la fonte {@code .ts} e il
+     * vincolo di aggiornamento: sono documentazione del contratto, non contratto.
+     */
+    private List<String> feContractLines(String fixture) throws Exception {
+        try (InputStream in = getClass().getResourceAsStream("/fe-contracts/" + fixture)) {
+            if (in == null) {
+                throw new IllegalStateException("Fixture di contratto FE assente: " + fixture);
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#") && !line.startsWith("//"))
+                    .map(line -> line.split("#")[0].strip())   // taglia il commento d'origine a fine riga
+                    .toList();
+        }
     }
 
     /**
