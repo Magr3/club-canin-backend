@@ -154,21 +154,18 @@ INSERT INTO acquired_skill (dog_id, skill_id, coach_id, acquisition_date) VALUES
 -- differita (A2 -> ogni thread ha >=1 messaggio). Le 3 conversazioni del seed sono tutte membre<->coach:
 -- la matrice destinatari e rispettata (mai membre<->membre). Gli id dei thread sono assegnati dall'IDENTITY
 -- nell'ordine d'inserimento (1,2,3) — come per course/reservation — e referenziati da message.thread_id.
--- lastReadAt calibrati per la demo/soutenance: Mario (membre di smoke, id 1) ha il thread 1 con hasNew=true
--- (ultimo messaggio dal coach, non ancora letto) -> pallino non-letto visibile in rubrica e card dashboard.
-INSERT INTO message_thread (user_low_id, user_high_id, low_last_read_at, high_last_read_at, last_message_at) VALUES
-    -- Thread 1: Mario (1, membre) <-> Sophie (9, coach). Dernier message du coach, NON lu par Mario -> hasNew=true cote Mario.
-    (1, 9,  CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours',
-            CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes',
-            CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes'),
-    -- Thread 2: Paolo (5, membre) <-> Sophie (9, coach). Reponse du coach pas encore lue par Paolo.
-    (5, 9,  CURRENT_DATE - INTERVAL '6 days' + INTERVAL '8 hours',
-            CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours',
-            CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours'),
-    -- Thread 3: Giulia (4, membre) <-> Marie (11, coach). Question en attente, coach pas encore lue.
-    (4, 11, CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours',
-            NULL,
-            CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours');
+-- Progresso di lettura calibrato per la demo/soutenance: Mario (membre di smoke, id 1) ha il thread 1 con
+-- hasNew=true (ultimo messaggio dal coach, non ancora letto) -> pallino non-letto visibile in rubrica e card
+-- dashboard. E' un ID DI MESSAGGIO, non un istante: allo stesso istante «letto» e «non letto» sono entrambi
+-- veri (per il mittente e per il destinatario), l'id no. Gli id dei messaggi sono quelli dell'IDENTITY nella
+-- INSERT qui sotto: thread 1 -> messaggi 1-4, thread 2 -> 5-6, thread 3 -> 7.
+INSERT INTO message_thread (user_low_id, user_high_id, low_last_read_message_id, high_last_read_message_id, last_message_at) VALUES
+    -- Thread 1: Mario (1, membre) <-> Sophie (9, coach). Dernier message du coach (4), NON lu par Mario (3) -> hasNew=true cote Mario.
+    (1, 9,  3, 4,       CURRENT_DATE - INTERVAL '7 days' + INTERVAL '11 hours 30 minutes'),
+    -- Thread 2: Paolo (5, membre) <-> Sophie (9, coach). Reponse du coach (6) pas encore lue par Paolo (5).
+    (5, 9,  5, 6,       CURRENT_DATE - INTERVAL '6 days' + INTERVAL '9 hours'),
+    -- Thread 3: Giulia (4, membre) <-> Marie (11, coach). Question en attente (7), coach pas encore lue (NULL).
+    (4, 11, 7, NULL,    CURRENT_DATE - INTERVAL '5 days' + INTERVAL '14 hours');
 
 INSERT INTO message (thread_id, sender_id, content, sent_at) VALUES
     -- Thread 1 (Mario 1 <-> Sophie 9)

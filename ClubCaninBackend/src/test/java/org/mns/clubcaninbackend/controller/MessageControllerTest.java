@@ -10,6 +10,8 @@ import org.mns.clubcaninbackend.dao.CourseDao;
 import org.mns.clubcaninbackend.dao.CourseTypeDao;
 import org.mns.clubcaninbackend.dao.DogDao;
 import org.mns.clubcaninbackend.dao.MemberDao;
+import org.mns.clubcaninbackend.dao.MessageDao;
+import org.mns.clubcaninbackend.dao.MessageThreadDao;
 import org.mns.clubcaninbackend.dao.ReservationDao;
 import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Breed;
@@ -20,6 +22,7 @@ import org.mns.clubcaninbackend.model.CourseType;
 import org.mns.clubcaninbackend.model.Dog;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.MemberStatus;
+import org.mns.clubcaninbackend.model.MessageThread;
 import org.mns.clubcaninbackend.model.Reservation;
 import org.mns.clubcaninbackend.model.ReservationStatus;
 import org.mns.clubcaninbackend.model.Sex;
@@ -69,6 +72,8 @@ class MessageControllerTest {
     @Autowired CourseTypeDao courseTypeDao;
     @Autowired CourseDao courseDao;
     @Autowired ReservationDao reservationDao;
+    @Autowired MessageDao messageDao;
+    @Autowired MessageThreadDao threadDao;
 
     private String tokenMemberA;
     private String tokenMemberB;
@@ -315,6 +320,55 @@ class MessageControllerTest {
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(jsonPath("$[0].lastMessageFromMe").value(true))
                 .andExpect(jsonPath("$[0].hasNew").value(false));
+    }
+
+    @Test
+    void hasNew_and_order_survive_two_messages_at_the_very_same_instant() throws Exception {
+        // Il difetto che ha reso flaky il test qui sopra: chi invia e' segnato letto fino al PROPRIO
+        // messaggio, quindi su un timestamp lo stesso valore doveva valere «letto» per il mittente e
+        // «non letto» per il destinatario. Con l'orologio a ~0,5 ms la collisione capita davvero, ma a
+        // caso; qui la si forza, cosi il rientro a un ordinamento per sentAt fa rosso subito.
+        int threadId = openThreadId(tokenMemberA, coach.getId());          // messaggio 1, di memberA
+        sendMessage(tokenCoach, threadId, "À 10h devant le club.")         // messaggio 2, del coach
+                .andExpect(status().isCreated());
+
+        LocalDateTime sameInstant = LocalDateTime.of(2026, 8, 3, 10, 0);
+        MessageThread thread = threadDao.findById(threadId).orElseThrow();
+        messageDao.findByThreadOrderByIdAsc(thread).forEach(message -> {
+            message.setSentAt(sameInstant);
+            messageDao.save(message);
+        });
+        thread.setLastMessageAt(sameInstant);
+        threadDao.save(thread);
+
+        // L'ultima lettura di memberA e il messaggio del coach ora coincidono nell'istante: resta nuovo.
+        mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].hasNew").value(true))
+                .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
+
+        // E il fil resta nell'ordine d'invio, che a parita' di sentAt sarebbe indefinito.
+        // Questa GET segna anche letto fino al messaggio 2.
+        mockMvc.perform(get("/thread/" + threadId).header("Authorization", "Bearer " + tokenMemberA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messages", hasSize(2)))
+                .andExpect(jsonPath("$.messages[0].senderName").value("Jean Dupont"))
+                .andExpect(jsonPath("$.messages[1].senderName").value("Sophie Martin"));
+
+        // Il caso che veniva inghiottito: un messaggio che arriva nello STESSO istante della lettura
+        // appena fatta. Su un timestamp sarebbe «gia' letto» e non verrebbe segnalato mai piu'.
+        sendMessage(tokenCoach, threadId, "Changement : 10h30.").andExpect(status().isCreated());
+        MessageThread afterRead = threadDao.findById(threadId).orElseThrow();
+        messageDao.findByThreadOrderByIdAsc(afterRead).forEach(message -> {
+            message.setSentAt(sameInstant);
+            messageDao.save(message);
+        });
+        afterRead.setLastMessageAt(sameInstant);
+        threadDao.save(afterRead);
+
+        mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
+                .andExpect(jsonPath("$[0].hasNew").value(true))
+                .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
     }
 
     // ---- helper ----
