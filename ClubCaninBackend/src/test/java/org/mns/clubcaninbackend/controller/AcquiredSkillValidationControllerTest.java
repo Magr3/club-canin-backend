@@ -146,6 +146,85 @@ class AcquiredSkillValidationControllerTest {
         assertThat(saved.getCoach().getId()).isEqualTo(coachA.getId());
     }
 
+    // ---- acquisitionDate server-owned per il coach (il difetto: 400 sistematico su séance futura) ----
+
+    /**
+     * <b>Il difetto.</b> Il frontend inviava come {@code acquisitionDate} la data <b>della séance</b>. Su
+     * una séance <b>futura</b> — cioè su tutto il planning del coach — il campo violava
+     * {@code @PastOrPresent(OnCreate)} e la validazione falliva con <b>400 sistematico</b>: il gesto
+     * centrale dell'area coach non ha mai funzionato. Ora la data è imposta dal server e una data futura
+     * nel corpo è semplicemente ignorata, come già accadeva per il {@code coach}.
+     */
+    @Test
+    void coach_validating_from_a_future_seance_is_created_and_date_is_today() throws Exception {
+        Dog rex = createDog();
+        reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
+
+        String futureDate = LocalDate.now().plusDays(60).toString();
+        postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken, futureDate)
+                .andExpect(status().isCreated());
+
+        AcquiredSkill saved = acquiredSkillDao
+                .findById(new AcquiredSkill.Key(rex.getId(), assis.getId())).orElseThrow();
+        assertThat(saved.getAcquisitionDate())
+                .as("la data d'acquisizione è quella della validazione (oggi), non quella inviata dal client")
+                .isEqualTo(LocalDate.now());
+    }
+
+    /** Il payload reale del frontend dopo il passaggio a data server-owned: nessun campo data. */
+    @Test
+    void coach_validating_without_acquisition_date_in_body_is_created() throws Exception {
+        Dog rex = createDog();
+        reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
+
+        postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken, null)
+                .andExpect(status().isCreated());
+
+        AcquiredSkill saved = acquiredSkillDao
+                .findById(new AcquiredSkill.Key(rex.getId(), assis.getId())).orElseThrow();
+        assertThat(saved.getAcquisitionDate()).isEqualTo(LocalDate.now());
+    }
+
+    /**
+     * Il percorso admin conserva la registrazione <b>retroattiva</b>: è la ragione per cui esiste (l'admin
+     * registra chi ha validato e quando). La data del corpo è onorata, non sovrascritta.
+     */
+    @Test
+    void admin_acquisition_date_from_body_is_honoured() throws Exception {
+        Dog rex = createDog();
+        LocalDate lastMonth = LocalDate.now().minusMonths(1);
+
+        postAcquiredSkill(rex.getId(), assis.getId(), coachB.getId(), adminToken, lastMonth.toString())
+                .andExpect(status().isCreated());
+
+        AcquiredSkill saved = acquiredSkillDao
+                .findById(new AcquiredSkill.Key(rex.getId(), assis.getId())).orElseThrow();
+        assertThat(saved.getAcquisitionDate()).isEqualTo(lastMonth);
+    }
+
+    /** Sul percorso admin la data resta un dato del corpo, quindi resta vincolata: mai nel futuro. */
+    @Test
+    void admin_with_future_acquisition_date_is_bad_request() throws Exception {
+        Dog rex = createDog();
+
+        postAcquiredSkill(rex.getId(), assis.getId(), coachB.getId(), adminToken,
+                LocalDate.now().plusDays(1).toString())
+                .andExpect(status().isBadRequest());
+        assertThat(acquiredSkillDao.findById(new AcquiredSkill.Key(rex.getId(), assis.getId())))
+                .isEmpty();
+    }
+
+    /** E resta obbligatoria: l'admin non ha un «ora» implicito da cui dedurla. */
+    @Test
+    void admin_without_acquisition_date_is_bad_request() throws Exception {
+        Dog rex = createDog();
+
+        postAcquiredSkill(rex.getId(), assis.getId(), coachB.getId(), adminToken, null)
+                .andExpect(status().isBadRequest());
+        assertThat(acquiredSkillDao.findById(new AcquiredSkill.Key(rex.getId(), assis.getId())))
+                .isEmpty();
+    }
+
     // ---- 403: partecipazione assente / annullata / coach inattivo / membre ----
 
     @Test
@@ -343,18 +422,34 @@ class AcquiredSkillValidationControllerTest {
 
     /** Corpo di POST /acquired-skill; se {@code coachId} è null il campo coach è omesso. */
     private String body(int dogId, int skillId, Integer coachId) {
+        return body(dogId, skillId, coachId, LocalDate.now().toString());
+    }
+
+    /**
+     * Come sopra, ma con la {@code acquisitionDate} scelta dal chiamante; se {@code acquisitionDate} è
+     * null il campo è <b>omesso</b> dal corpo (è il payload reale del frontend dopo il passaggio a
+     * data server-owned).
+     */
+    private String body(int dogId, int skillId, Integer coachId, String acquisitionDate) {
         String coachPart = coachId == null ? "" : "\"coach\":{\"id\":%d},".formatted(coachId);
+        String datePart = acquisitionDate == null
+                ? "" : ",\"acquisitionDate\":\"%s\"".formatted(acquisitionDate);
         return """
-                {%s"dog":{"id":%d},"skill":{"id":%d},"acquisitionDate":"%s"}
-                """.formatted(coachPart, dogId, skillId, LocalDate.now());
+                {%s"dog":{"id":%d},"skill":{"id":%d}%s}
+                """.formatted(coachPart, dogId, skillId, datePart);
     }
 
     private ResultActions postAcquiredSkill(int dogId, int skillId, Integer coachId, String token)
             throws Exception {
+        return postAcquiredSkill(dogId, skillId, coachId, token, LocalDate.now().toString());
+    }
+
+    private ResultActions postAcquiredSkill(int dogId, int skillId, Integer coachId, String token,
+                                            String acquisitionDate) throws Exception {
         return mockMvc.perform(post("/acquired-skill")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body(dogId, skillId, coachId)));
+                .content(body(dogId, skillId, coachId, acquisitionDate)));
     }
 
     private ResultActions book(int courseId, int dogId, String token) throws Exception {

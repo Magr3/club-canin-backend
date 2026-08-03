@@ -9,6 +9,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -70,6 +72,57 @@ class SeedSchemaBootstrapTest {
     void il_contesto_si_avvia_e_il_seed_carica_coi_conteggi_attesi_RICHIEDE_DOCKER() {
         EXPECTED_ROWS.forEach((table, expected) ->
                 assertThat(count(table)).as("righe nella tabella '%s'", table).isEqualTo(expected));
+    }
+
+    /**
+     * Il seed deve popolare la <b>settimana corrente</b>. Senza questo, il riquadro « Cette semaine » del
+     * tableau de bord coach apre su <b>0 / 0 / 0 %</b>: il calcolo è corretto (lun→dim, {@code weekBounds}
+     * in {@code coach/dashboard.ts}) ma non ha nulla da contare, perché tutte le séance stavano a +60/+70
+     * giorni. È la prima schermata dopo il login coach — un difetto di jeu d'essai, non di codice, che però
+     * si vede come se fosse di codice.
+     *
+     * <p>Le bornes sono ricalcolate <b>qui in Java</b> (lunedì→domenica ISO, come il frontend) invece di
+     * riusare la {@code date_trunc('week', ...)} del seed: un'asserzione che riusasse la stessa espressione
+     * del codice sotto test sarebbe una tautologia.
+     */
+    @Test
+    void il_seed_popola_la_settimana_corrente_del_coach_RICHIEDE_DOCKER() {
+        LocalDate monday = LocalDate.now().with(DayOfWeek.MONDAY);
+        LocalDate sunday = monday.plusDays(6);
+
+        Integer inWeek = jdbc.queryForObject(
+                "SELECT count(*) FROM course WHERE date BETWEEN ? AND ?",
+                Integer.class, monday, sunday);
+
+        assertThat(inWeek)
+                .as("séance nella settimana corrente (%s → %s): sotto 2 il riquadro « Cette semaine » resta a zero",
+                        monday, sunday)
+                .isGreaterThanOrEqualTo(2);
+    }
+
+    /**
+     * Il gesto-vetrina dell'area coach — <i>valider une compétence</i> — ha bisogno di un bersaglio: una
+     * séance <b>OPEN</b>, <b>non passata</b>, <b>nella settimana corrente</b> e con almeno un cane
+     * <b>CONFIRMED</b>. Senza, la scheda séance della demo è vuota e non c'è nulla da validare.
+     */
+    @Test
+    void la_settimana_corrente_offre_una_seance_con_inscrits_da_validare_RICHIEDE_DOCKER() {
+        LocalDate monday = LocalDate.now().with(DayOfWeek.MONDAY);
+        LocalDate sunday = monday.plusDays(6);
+
+        Integer seances = jdbc.queryForObject("""
+                SELECT count(DISTINCT c.id)
+                  FROM course c
+                  JOIN reservation r ON r.course_id = c.id AND r.reservation_status = 'CONFIRMED'
+                 WHERE c.course_status = 'OPEN'
+                   AND c.date >= CURRENT_DATE
+                   AND c.date BETWEEN ? AND ?
+                """, Integer.class, monday, sunday);
+
+        assertThat(seances)
+                .as("séance OPEN non passate con almeno un inscrit nella settimana corrente (%s → %s)",
+                        monday, sunday)
+                .isGreaterThanOrEqualTo(1);
     }
 
     private int count(String table) {

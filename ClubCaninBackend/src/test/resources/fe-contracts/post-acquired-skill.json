@@ -1,9 +1,12 @@
 // SOURCE: club-canin-frontend/src/app/core/skill.service.ts -> validate (POST /acquired-skill)
 // VINCOLANTE: se cambi validate() nel service Angular, aggiorna QUESTO file.
 // coach NON e' inviato dal FE: viene dal token (chiamante = coach titolare della seance del cane).
+// acquisitionDate NON e' inviata dal FE: e' imposta dal server (LocalDate.now()), stessa regola del
+// coach — l'attore e l'istante li mette il server. Prima il FE mandava la data DELLA SEANCE, e su una
+// seance futura il 400 era sistematico: difetto che questa fixture NON colse, perche' portava una data
+// fissa nel passato ("2026-01-15") invece del valore che il FE calcolava davvero.
 // {{dogId}}/{{skillId}} sono riferimenti a dati seed del test.
 {
   "dog": { "id": {{dogId}} },
-  "skill": { "id": {{skillId}} },
-  "acquisitionDate": "2026-01-15"
+  "skill": { "id": {{skillId}} }
 }
