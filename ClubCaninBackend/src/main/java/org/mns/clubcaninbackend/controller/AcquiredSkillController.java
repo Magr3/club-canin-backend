@@ -14,7 +14,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Optional;
 
 @RestController
@@ -31,24 +30,18 @@ public class AcquiredSkillController {
         this.acquiredSkillService = acquiredSkillService;
     }
 
-    @GetMapping("/acquired-skill/list")
-    @JsonView(AcquiredSkillView.class)
-    public List<AcquiredSkill> getAllAcquiredSkills() {
-        return acquiredSkillDao.findAll();
-    }
-
-    @GetMapping("/acquired-skill/{dogId}/{skillId}")
-    @JsonView(AcquiredSkillView.class)
-    public ResponseEntity<AcquiredSkill> getAcquiredSkill(@PathVariable int dogId, @PathVariable int skillId) {
-        AcquiredSkill.Key key = new AcquiredSkill.Key(dogId, skillId);
-        Optional<AcquiredSkill> optionalAcquiredSkill = acquiredSkillDao.findById(key);
-
-        if (optionalAcquiredSkill.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
-
-        return new ResponseEntity<>(optionalAcquiredSkill.get(), HttpStatus.OK);
-    }
+    /*
+     * Nessuna superficie di LETTURA su /acquired-skill (ticket 49, blocco C). Le due GET dello
+     * scaffolding — /acquired-skill/list e /acquired-skill/{dogId}/{skillId} — erano `authenticated`
+     * senza gate di ruolo ne scoping: QUALUNQUE socio leggeva le competenze di tutti i cani del club,
+     * cioe' i progressi degli animali altrui. Nessun consumatore frontend (fe-contracts/paths.txt non
+     * le elenca): erano orfane, ma il difetto e' di sicurezza, non di codice morto.
+     *
+     * Le competenze di un cane restano leggibili dalle superfici che le SCOPANO gia':
+     * GET /dog/detail/{id} (@IsAdmin, projection AdminDogAcquiredSkill, ticket 33) e
+     * GET /course/{id}/participants (coach titolare, ticket 19). Chi ha bisogno del dato lo ottiene
+     * gia' dal proprio perimetro; riaprire una lettura globale significherebbe rimetterlo fuori.
+     */
 
     /**
      * Valida una competenza acquisita da un cane (C5, ADR-0005: il feedback del coach è un

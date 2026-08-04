@@ -180,6 +180,26 @@ class RbacControllerTest {
                 .andExpect(status().isOk());
     }
 
+    /**
+     * Le competenze acquisite non hanno superficie di lettura aperta (ticket 49, blocco C). Le due GET
+     * dello scaffolding erano soltanto {@code authenticated}: nessun {@code @IsAdmin}, nessuno scoping
+     * sul chiamante. Un socio qualunque leggeva cosi' i progressi di <b>tutti</b> i cani del club — il
+     * caso e' della famiglia anti-IDOR del 03/05a, con la differenza che qui non c'era neppure un
+     * parametro da falsificare: bastava chiamare {@code /list}.
+     *
+     * <p>I due codici attesi dicono la stessa cosa da due lati: {@code /acquired-skill/list} non e'
+     * piu' mappato affatto (404), mentre {@code /acquired-skill/&#123;dogId&#125;/&#123;skillId&#125;}
+     * esiste ancora per PUT e DELETE ({@code @IsAdmin}) ma non per GET (405 — un path puo' esistere per
+     * un verbo e non per un altro, e' la lezione del 48). In entrambi i casi: nessuna lettura.
+     */
+    @Test
+    void acquired_skill_has_no_open_read_surface_for_user() throws Exception {
+        mockMvc.perform(get("/acquired-skill/list").header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/acquired-skill/1/1").header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
     // ---- forbidden = 403 pulito, non 401, senza stack trace ----
 
     @Test
