@@ -270,7 +270,11 @@ class CoachControllerTest {
                                 {"firstName":"Paul","lastName":"Doublon","email":"admin@club.fr",
                                  "password":"password123"}
                                 """))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                // Ticket 50: il 409 non e' nudo. La collisione qui viene da un ADMIN, il che rende evidente
+                // perche' il testo non puo' nominare un tipo di account.
+                .andExpect(jsonPath("$.message").value(
+                        "Cette adresse email est déjà utilisée par un autre compte."));
     }
 
     // ---- creazione: lo stato nel body e' ignorato, forzato ACTIVE ----

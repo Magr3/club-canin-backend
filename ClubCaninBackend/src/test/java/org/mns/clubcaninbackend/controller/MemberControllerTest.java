@@ -153,6 +153,28 @@ class MemberControllerTest {
     }
 
     /**
+     * Ticket 50 : il 409 <b>non e' nudo</b>, porta il suo {@code {message}}. Il difetto era doppio e sui due
+     * lati della linea — il server non diceva la causa (409 senza corpo) e il frontend la indovinava
+     * <b>male</b>, annunciando «deja utilisee par un autre <i>adherent</i>» mentre il controllo e' su
+     * <b>tutti</b> gli AppUser. Il caso qui sotto e' proprio quello in cui il testo vecchio era falso: la
+     * collisione viene da un <b>coach</b>. Il messaggio dice «un autre compte» — il tipo di account non e'
+     * dato al chiamante, e non gli serve: gli serve sapere dove NON cercare.
+     */
+    @Test
+    void email_conflict_carries_its_cause_and_does_not_name_a_member() throws Exception {
+        mockMvc.perform(post("/member")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"firstName":"Jean","lastName":"Neuf","email":"coach@club.fr",
+                                 "phoneNumber":"0600000000","password":"password123"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Cette adresse email est déjà utilisée par un autre compte."));
+    }
+
+    /**
      * L'unicita' e' su <b>tutti</b> gli AppUser, non per sottotipo: l'email di un coach non e' riutilizzabile
      * per un socio. Per questo il controllo va su {@code AppUserDao}, non su {@code MemberDao}.
      */

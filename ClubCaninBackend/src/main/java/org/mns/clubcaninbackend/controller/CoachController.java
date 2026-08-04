@@ -8,6 +8,7 @@ import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.CoachStatus;
 import org.mns.clubcaninbackend.security.IsAdmin;
 import org.mns.clubcaninbackend.service.CoachLifecycleService;
+import org.mns.clubcaninbackend.service.EmailAlreadyUsedException;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -67,8 +68,12 @@ public class CoachController {
         // mentre il formulaire admin ha da sempre un ramo 409 «email deja utilisee» che restava codice
         // morto. Il controllo e' su AppUserDao, non sul DAO del sottotipo: l'email e' unica su TUTTI gli
         // AppUser (socio, coach, admin), non per tipo.
+        // Il 409 porta il suo {message} (ApiError), non e nudo (ticket 50): un 409 senza corpo obbliga il
+        // frontend a indovinare la causa, ed e' esattamente cio' che il blocco B del 49 ha smesso di fare.
+        // Stesso testo del duale su /member: la collisione e' su TUTTI gli AppUser, non per tipo.
         if (appUserDao.existsByEmail(coachToInsert.getEmail())) {
-            return new ResponseEntity<>(HttpStatus.CONFLICT);
+            throw new EmailAlreadyUsedException(
+                    "Cette adresse email est déjà utilisée par un autre compte.");
         }
         coachToInsert.setIsAdmin(false);
         // Un coach nasce sempre ACTIVE (come isAdmin=false): un eventuale valore nel body e' ignorato.

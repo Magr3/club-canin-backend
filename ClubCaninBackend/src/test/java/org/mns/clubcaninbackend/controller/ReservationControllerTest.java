@@ -495,6 +495,68 @@ class ReservationControllerTest {
         book(tokenA, course.getId(), dog2).andExpect(status().isCreated());
     }
 
+    /**
+     * Ticket 50 : non si annulla una prenotazione su una seance <b>gia passata</b>. E la stessa regola del
+     * <b>30</b> — annullare cio che si e gia consumato falsifica il registro — dal lato socio invece che
+     * admin, con lo stesso status (409) e lo stesso confine.
+     *
+     * <p>La prenotazione e inserita via DAO e non via {@code book()}: {@code POST /reservation} rifiuta gia
+     * una seance passata (caso 5 della BookingPolicy, 422), quindi lo scenario «prenotata quando era futura,
+     * annullata dopo che e passata» — che e il caso reale — non e costruibile dall'API.
+     *
+     * <p>Si asserisce anche lo stato <b>invariato</b>: un 409 che avesse comunque salvato lascerebbe il dato
+     * falso che la regola esiste per impedire.
+     */
+    @Test
+    void cancel_reservation_on_past_course_returns_409_and_keeps_confirmed() throws Exception {
+        Course course = course(adultType(), CourseStatus.COMPLETED, LocalDate.now().minusDays(30), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        insertReservation(course.getId(), dog, ReservationStatus.CONFIRMED);
+
+        cancel(tokenA, course.getId(), dog)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Annulation impossible : la séance du "
+                                + LocalDate.now().minusDays(30) + " est déjà passée."));
+
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
+        assertEquals(ReservationStatus.CONFIRMED, reservation.getReservationStatus());
+    }
+
+    /**
+     * Il confine e {@code course.date >= oggi}, identico al 30 e alla cascata di sospensione 15/16: la
+     * seance di <b>oggi</b> non e passata, quindi resta annullabile. Senza questa asserzione un
+     * {@code isAfter}/{@code !isBefore} scambiato passerebbe inosservato — e toglierebbe al socio
+     * l'annullamento proprio nel giorno in cui gli serve.
+     */
+    @Test
+    void cancel_reservation_on_today_course_is_still_allowed() throws Exception {
+        Course course = course(adultType(), CourseStatus.OPEN, LocalDate.now(), 5);
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
+        insertReservation(course.getId(), dog, ReservationStatus.CONFIRMED);
+
+        cancel(tokenA, course.getId(), dog).andExpect(status().isNoContent());
+
+        Reservation reservation = reservationDao
+                .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
+        assertEquals(ReservationStatus.CANCELLED, reservation.getReservationStatus());
+    }
+
+    /**
+     * L'ordine delle verifiche: 403 <b>prima</b> della guardia temporale. Un 409 su una prenotazione altrui
+     * rivelerebbe che esiste e che la sua seance e passata — l'anti-IDOR del 03/05a non si allenta per dare
+     * un messaggio d'errore piu preciso a chi non ha titolo per riceverlo.
+     */
+    @Test
+    void cancel_past_reservation_of_another_owner_returns_403_not_409() throws Exception {
+        Course course = course(adultType(), CourseStatus.COMPLETED, LocalDate.now().minusDays(30), 5);
+        int dogOfB = createDog(tokenB, "Max", "2022-01-01");
+        insertReservation(course.getId(), dogOfB, ReservationStatus.CONFIRMED);
+
+        cancel(tokenA, course.getId(), dogOfB).andExpect(status().isForbidden());
+    }
+
     @Test
     void cancel_nonexistent_reservation_returns_404() throws Exception {
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);

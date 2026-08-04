@@ -79,10 +79,14 @@ class AuthControllerTest {
                         .content(registerBody(email)))
                 .andExpect(status().isCreated());
 
+        // Ticket 50: il 409 porta il suo {message}. L'inscription publique e' la superficie dove conta di
+        // piu' — chi si iscrive non ha un admin accanto che interpreti uno status senza testo.
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody(email)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Cette adresse email est déjà utilisée par un autre compte."));
     }
 
     @Test
