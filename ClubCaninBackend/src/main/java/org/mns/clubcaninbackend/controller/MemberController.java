@@ -8,6 +8,7 @@ import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.MemberStatus;
 import org.mns.clubcaninbackend.security.IsAdmin;
+import org.mns.clubcaninbackend.service.EmailAlreadyUsedException;
 import org.mns.clubcaninbackend.service.MemberSuspensionService;
 import org.mns.clubcaninbackend.view.AppUserView;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,8 +69,14 @@ public class MemberController {
         // mentre il formulaire admin ha da sempre un ramo 409 «email deja utilisee» che restava codice
         // morto. Il controllo e' su AppUserDao, non sul DAO del sottotipo: l'email e' unica su TUTTI gli
         // AppUser (socio, coach, admin), non per tipo.
+        // Il 409 porta il suo {message} (ApiError), non e nudo (ticket 50): «uno status HTTP e una
+        // categoria, non una causa» — e un 409 senza corpo obbliga il frontend a indovinare quale. Il
+        // testo dice «un autre compte» e non «un autre adherent» perche il controllo qui sopra e su
+        // TUTTI gli AppUser: la collisione puo' venire da un coach o da un admin, e mandare l'utilisateur
+        // a cercarla fra i soci lo manda a cercare dove non e'.
         if (appUserDao.existsByEmail(memberToInsert.getEmail())) {
-            return new ResponseEntity<>(HttpStatus.CONFLICT);
+            throw new EmailAlreadyUsedException(
+                    "Cette adresse email est déjà utilisée par un autre compte.");
         }
         memberToInsert.setIsAdmin(false);
         // memberStatus e' server-owned come isAdmin: la create nasce sempre ACTIVE, mai dallo stato del body

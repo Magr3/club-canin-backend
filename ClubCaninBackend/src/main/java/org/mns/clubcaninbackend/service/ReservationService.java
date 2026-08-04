@@ -110,12 +110,31 @@ public class ReservationService {
      * fisica). Il posto si libera perche i posti occupati contano solo le CONFIRMED. Idempotente:
      * annullare una gia CANCELLED e un no-op.
      *
-     * @throws ResponseStatusException 404 se la prenotazione non esiste;
-     *                                 403 se non appartiene al {@code requester} (anti-IDOR)
+     * <p><b>Guardia: non si annulla una prenotazione su una seance gia passata</b> (ticket 50). E la
+     * stessa regola del <b>30</b> dal lato socio — <i>annullare cio che si e gia consumato falsifica il
+     * registro</i> — con lo stesso status (409) e lo stesso confine ({@code course.date >= oggi}). Senza,
+     * il socio poteva portare a CANCELLED la prenotazione di una seance <b>realmente frequentata</b>, e il
+     * conteggio {@code coursSuivis} della fiche chien (37j, che distingue di proposito partecipazione da
+     * disdetta) scendeva di uno su un dato non ambiguo ma <b>falso</b>.
+     *
+     * <p>L'ordine delle verifiche non e indifferente: 404/403 <b>prima</b> della guardia temporale. Una
+     * prenotazione altrui resta 403 e non 409, perche il 409 rivelerebbe che esiste e che e passata —
+     * l'anti-IDOR del 03/05a non si allenta per un messaggio d'errore piu preciso.
+     *
+     * @throws ResponseStatusException             404 se la prenotazione non esiste;
+     *                                             403 se non appartiene al {@code requester} (anti-IDOR)
+     * @throws ReservationCancellationException     409 se la seance e gia passata
      */
     @Transactional
     public void cancel(Integer courseId, Integer dogId, Member requester) {
         Reservation reservation = loadOwnReservation(courseId, dogId, requester);
+
+        if (reservation.getCourse().getDate().isBefore(LocalDate.now())) {
+            throw new ReservationCancellationException(HttpStatus.CONFLICT,
+                    "Annulation impossible : la séance du "
+                            + reservation.getCourse().getDate() + " est déjà passée.");
+        }
+
         reservation.cancel();
         reservationDao.save(reservation);
     }

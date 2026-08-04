@@ -3,6 +3,7 @@ package org.mns.clubcaninbackend.security;
 import jakarta.validation.Valid;
 import org.mns.clubcaninbackend.dao.AppUserDao;
 import org.mns.clubcaninbackend.dao.MemberDao;
+import org.mns.clubcaninbackend.service.EmailAlreadyUsedException;
 import org.mns.clubcaninbackend.model.Member;
 import org.mns.clubcaninbackend.model.MemberStatus;
 import org.mns.clubcaninbackend.security.dto.AuthResponse;
@@ -46,8 +47,12 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest request) {
+        // Il 409 porta il suo {message} (ApiError), non e nudo (ticket 50). L'inscription publique e'
+        // la superficie dove il messaggio conta di piu': chi si iscrive non ha un admin accanto che
+        // sappia interpretare un codice di stato senza testo.
         if (appUserDao.existsByEmail(request.email())) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+            throw new EmailAlreadyUsedException(
+                    "Cette adresse email est déjà utilisée par un autre compte.");
         }
 
         Member member = new Member();
