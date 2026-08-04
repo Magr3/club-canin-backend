@@ -1,4 +1,9 @@
-# SOURCE: club-canin-frontend/src/app/core/*.service.ts (+ pages/user/ajout-chien/ajout-chien.ts)
+# SOURCE: club-canin-frontend/src/app/core/*.service.ts
+#
+# Ticket 49 (blocco C): la fonte e' ora core/ e SOLO core/. L'eccezione storica — ajout-chien.ts, che
+# iniettava HttpClient e chiamava GET /breed/list dalla pagina — e' rientrata nel layer
+# (core/breed.service.ts). Una chiamata fuori da core/ e' fuori dal perimetro dichiarato qui, quindi
+# invisibile a questa rete: e' la ragione del taglio, non un effetto collaterale.
 #
 # VINCOLANTE: se AGGIUNGI, CAMBI o RIMUOVI una chiamata HTTP in un service Angular, aggiorna QUESTO file.
 # Senza questa riga rispettata la fixture invecchia in silenzio ed e' PEGGIO di non averla: darebbe una
@@ -40,7 +45,7 @@ DELETE /coach/9                            # coach.service.ts -> remove
 GET    /course/mine                        # course.service.ts -> getMyCourses
 GET    /course/1/participants              # course.service.ts -> getParticipants
 GET    /course/list                        # course.service.ts -> getAdminList
-GET    /course-type/list                   # course.service.ts -> getCourseTypes
+GET    /course-type/list                   # course.service.ts -> getTypes (e course-type.service.ts -> getTypes)
 POST   /course                             # course.service.ts -> create
 PUT    /course/1                           # course.service.ts -> update (e cancel)
 
@@ -84,5 +89,5 @@ GET    /reservation/list                   # reservation.service.ts -> getAdminL
 GET    /skill/list                         # skill.service.ts -> getCatalog   <-- il difetto del ticket 48
 POST   /acquired-skill                     # skill.service.ts -> validate
 
-# ── pages/user/ajout-chien/ajout-chien.ts (chiamata a livello di pagina, senza service) ─────────────
-GET    /breed/list                         # ajout-chien.ts -> ngOnInit
+# ── breed.service.ts ────────────────────────────────────────────────────────────────────────────────
+GET    /breed/list                         # breed.service.ts -> getBreeds (consumato da ajout-chien.ts)
