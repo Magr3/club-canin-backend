@@ -76,6 +76,21 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Flyway: versionamento dello schema, attivo SOLO sul profilo `prod` (vedi
+             application-prod.properties). Sul profilo di default resta spento — `spring.flyway.enabled=false`
+             in application.properties — perche il dev/demo usa ddl-auto=create-drop + data.sql.
+             ATTENZIONE: senza quel flag esplicito Spring Boot attiverebbe Flyway da solo alla sola presenza
+             di flyway-core nel classpath, e l'avvio in locale si romperebbe.
+             flyway-database-postgresql e obbligatorio a parte da Flyway 10: il supporto Postgres non e piu
+             dentro flyway-core. Versioni gestite dal parent Spring Boot. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
