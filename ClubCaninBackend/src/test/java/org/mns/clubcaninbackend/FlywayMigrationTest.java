@@ -48,15 +48,21 @@ class FlywayMigrationTest {
 
     /**
      * Alimenta le <b>stesse variabili d'ambiente</b> che {@code application-prod.properties} si aspetta
-     * ({@code DB_URL}/{@code DB_USERNAME}/{@code DB_PASSWORD}) invece di scavalcare la configurazione con
-     * {@code @ServiceConnection}. Così il test esercita anche il cablaggio del profilo prod: se qualcuno
-     * rinomina una di quelle variabili, il test se ne accorge.
+     * ({@code DB_URL}/{@code DB_USERNAME}/{@code DB_PASSWORD}, piu {@code JWT_SECRET}) invece di scavalcare
+     * la configurazione con {@code @ServiceConnection}. Così il test esercita anche il cablaggio del profilo
+     * prod: se qualcuno rinomina una di quelle variabili, il test se ne accorge.
+     *
+     * <p>{@code JWT_SECRET} e qui per la stessa ragione delle altre tre, non per far passare il test: sul
+     * profilo {@code prod} il secret di firma e dichiarato <b>senza default</b>, quindi la sua assenza deve
+     * impedire l'avvio. Registrarlo qui estende a lui la garanzia gia enunciata sopra — un {@code prod} che
+     * si dimenticasse quella riga diventa un rosso, non un avvio silenzioso con il segreto di sviluppo.
      */
     @DynamicPropertySource
     static void connessioneDalContainer(DynamicPropertyRegistry registry) {
         registry.add("DB_URL", postgres::getJdbcUrl);
         registry.add("DB_USERNAME", postgres::getUsername);
         registry.add("DB_PASSWORD", postgres::getPassword);
+        registry.add("JWT_SECRET", () -> "test-secret-0123456789-0123456789-0123456789-abcdef");
     }
 
     @Autowired
