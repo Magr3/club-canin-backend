@@ -112,7 +112,7 @@ class CatalogueControllerTest {
     }
 
     private Course createCourse(int maxParticipants, CourseStatus status) {
-        return createCourse(LocalDate.of(2026, 9, 15), maxParticipants, status);
+        return createCourse(LocalDate.now().plusDays(30), maxParticipants, status);
     }
 
     private Course createCourse(LocalDate date, int maxParticipants, CourseStatus status) {
