@@ -9,9 +9,9 @@ import java.util.Optional;
 
 public interface MessageThreadDao extends JpaRepository<MessageThread, Integer> {
 
-    /** Le conversazioni di cui l'utente e' partecipante (in posizione low o high). Scoping-per-utente. */
+    /** Conversazioni in cui l'utente è uno dei due partecipanti. */
     List<MessageThread> findByUserLow_IdOrUserHigh_Id(Integer lowId, Integer highId);
 
-    /** La conversazione per una coppia in ordine canonico ({@code low.id < high.id}), per il get-or-create. */
+    /** Conversazione tra due utenti, con sempre l'id più piccolo in userLow. */
     Optional<MessageThread> findByUserLowAndUserHigh(AppUser userLow, AppUser userHigh);
 }

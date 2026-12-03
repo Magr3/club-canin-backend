@@ -13,32 +13,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Mappa una violazione di chiave esterna ({@link DataIntegrityViolationException} con SQLState
- * {@code 23503}: tipicamente una DELETE fisica su un'entità ancora referenziata) in un <b>409</b>
- * con {@link ApiError} leggibile — <b>mai</b> il messaggio SQL grezzo nel body. Il testo dice
- * <i>cosa</i> (entità + id ricavati dal path della richiesta) e <i>perché</i> (tabella figlia
- * bloccante, dedotta dal nome del constraint e tradotta in francese).
- *
- * <p><b>Perché serve.</b> Lo schema è generato da Hibernate senza cascade: ogni DELETE su un
- * parent con figli lancia una violazione FK che, non gestita, diventa un 500 opaco. Qui diventa un
- * 409 informativo, coerente con {@code BookingExceptionHandler}/{@code MessageExceptionHandler}.
- *
- * <p><b>Solo FK.</b> Si interviene esclusivamente sul SQLState {@code 23503} (violazione di FK,
- * identico in H2 e PostgreSQL). Ogni altra violazione d'integrità (unique/not-null) viene
- * rilanciata invariata, per non alterare comportamenti esistenti (es. email duplicata, già gestita
- * a monte da {@code AuthController}).
- *
- * <p><b>Nomi dei constraint.</b> Le FK hanno nomi espliciti via {@code @ForeignKey} sulle entità,
- * così la mappa {@code constraint → etichetta} è stabile e identica in H2 (test) e PostgreSQL
- * (prod). Se un constraint non è in mappa, il messaggio degrada a un fallback generico.
+ * Trasforma una violazione di chiave esterna (SQLState 23503) in un 409 leggibile, invece di un 500.
+ * Succede quando si cancella qualcosa che ha ancora dei figli (es. un cane con prenotazioni).
+ * Le altre violazioni (unique, not null) vengono rilanciate così come sono.
+ * Le FK hanno nomi espliciti (@ForeignKey), così la mappa nome -> etichetta funziona sia su H2 che su PostgreSQL.
  */
 @RestControllerAdvice
 public class DataIntegrityExceptionHandler {
 
-    /** SQLState standard della violazione di chiave esterna (H2 e PostgreSQL). */
     private static final String FOREIGN_KEY_VIOLATION = "23503";
 
-    /** Constraint FK (nome esplicito via {@code @ForeignKey}) → etichetta francese della tabella figlia. */
+    /** Nome della FK -> nome della tabella figlia, in francese. */
     private static final Map<String, String> CHILD_LABEL_BY_CONSTRAINT = new LinkedHashMap<>();
     static {
         CHILD_LABEL_BY_CONSTRAINT.put("fk_reservation_dog", "des réservations");
@@ -57,7 +42,7 @@ public class DataIntegrityExceptionHandler {
         CHILD_LABEL_BY_CONSTRAINT.put("fk_cts_skill", "des types de cours");
     }
 
-    /** Primo segmento del path REST → soggetto francese (con articolo). */
+    /** Primo segmento del path -> soggetto in francese. */
     private static final Map<String, String> SUBJECT_BY_RESOURCE = Map.ofEntries(
             Map.entry("dog", "le chien"),
             Map.entry("coach", "le coach"),
@@ -73,11 +58,11 @@ public class DataIntegrityExceptionHandler {
     public ResponseEntity<ApiError> handle(DataIntegrityViolationException ex, HttpServletRequest request) {
         Throwable cause = ex.getMostSpecificCause();
         if (!isForeignKeyViolation(cause)) {
-            // Non è un conflitto di cancellazione (unique/not-null…): comportamento invariato.
+            // Non è una FK: lascio passare l'eccezione.
             throw ex;
         }
-        String subject = subjectOf(request);       // «le chien #12» oppure null
-        String childLabel = childLabelOf(cause);    // «des réservations» oppure null
+        String subject = subjectOf(request);       // es. "le chien #12", o null
+        String childLabel = childLabelOf(cause);    // es. "des réservations", o null
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(compose(subject, childLabel)));
     }
 
@@ -86,7 +71,7 @@ public class DataIntegrityExceptionHandler {
                 && FOREIGN_KEY_VIOLATION.equals(sqlException.getSQLState())) {
             return true;
         }
-        // Fallback: il messaggio nomina esplicitamente un FK noto (SQLState assente o non propagato).
+        // Se il SQLState non arriva, guardo se il messaggio cita una FK conosciuta.
         return childLabelOf(cause) != null;
     }
 
@@ -102,7 +87,7 @@ public class DataIntegrityExceptionHandler {
                 + "et ne peut pas être supprimé.";
     }
 
-    /** Ricava «le chien #12» dal path {@code /{resource}/{id}}; null se la risorsa non è riconosciuta. */
+    /** Da /{risorsa}/{id} ricava "le chien #12"; null se la risorsa non è nella mappa. */
     private static String subjectOf(HttpServletRequest request) {
         String uri = request.getRequestURI();
         if (uri == null) {
@@ -127,7 +112,6 @@ public class DataIntegrityExceptionHandler {
         return id == null ? label : label + " #" + id;
     }
 
-    /** Etichetta francese della tabella figlia dal nome del constraint nel messaggio; null se ignoto. */
     private static String childLabelOf(Throwable cause) {
         String text = cause == null ? null : cause.getMessage();
         if (text == null) {

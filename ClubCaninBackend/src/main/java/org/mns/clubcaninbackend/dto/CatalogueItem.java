@@ -9,10 +9,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 /**
- * Proiezione data-minimized di una seance per il catalogo pubblico (non autenticato).
- * Espone SOLO il conteggio dei posti liberi, mai i partecipanti ne i loro proprietari:
- * niente {@code reservations}, {@code owner}, {@code minParticipants}, email o telefoni (RGPD).
- * Del coach solo id/firstName/lastName.
+ * Séance nel catalogo pubblico: solo i posti liberi, nessun dato sui partecipanti (RGPD).
+ * Del coach solo nome e cognome.
  */
 public record CatalogueItem(
         Integer id,
@@ -26,7 +24,7 @@ public record CatalogueItem(
         CoachSummary coach
 ) {
 
-    /** ageMax puo essere null: band aperto (es. Adulte 24+). */
+    /** ageMax null = nessun limite (es. Adulte). */
     public record CourseTypeSummary(
             Integer id,
             String name,
@@ -38,11 +36,6 @@ public record CatalogueItem(
 
     public record CoachSummary(Integer id, String firstName, String lastName) {}
 
-    /**
-     * Posti liberi = maxParticipants - (# prenotazioni CONFIRMED). Il conteggio arriva gia
-     * filtrato ai soli CONFIRMED (una CANCELLED libera il posto); default 0 se la seance non
-     * ha prenotazioni confermate.
-     */
     public static CatalogueItem of(Course course, long confirmedCount) {
         CourseType type = course.getCourseType();
         Coach coach = course.getCoach();

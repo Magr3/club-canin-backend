@@ -6,12 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link ReservationCancellationException} (rifiuto della regola di annullamento di una
- * prenotazione) nella risposta HTTP: lo status della regola (409 seance gia passata) e un body
- * {@code {message}} col testo del caso. Coerente con {@code CourseCancellationExceptionHandler} /
- * {@code CourseCapacityExceptionHandler} / {@code BookingExceptionHandler}.
- */
+/** Trasforma una ReservationCancellationException in 409 con il messaggio del caso. */
 @RestControllerAdvice
 public class ReservationCancellationExceptionHandler {
 

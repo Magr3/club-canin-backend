@@ -28,8 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sull'HTTP boundary del CRUD cani: scoping al proprietario ricavato dal JWT,
- * owner mai preso dal body, 403 anti-IDOR su cane altrui, eta derivata a runtime.
+ * Test del CRUD cani: tutto filtrato sul proprietario del JWT, owner del body ignorato,
+ * 403 su un cane di un altro, età calcolata.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,7 +126,7 @@ class DogControllerTest {
 
     @Test
     void create_dog_sets_owner_from_jwt_ignoring_body() throws Exception {
-        // Il body prova a impostare un owner altrui (id di B): deve essere ignorato.
+        // Il body prova a mettere come owner l'utente B: deve essere ignorato.
         String bodyWithForeignOwner = """
                 {"name":"Rex","sex":"MALE","dateOfBirth":"2022-03-15","breed":{"id":%d},"owner":{"id":%d}}
                 """.formatted(breedId, idB);
@@ -141,7 +141,7 @@ class DogControllerTest {
 
     @Test
     void create_dog_derives_age_and_never_persists_it() throws Exception {
-        // Cane nato piu di 5 anni fa: l'eta (in mesi) e derivata a runtime, non memorizzata.
+        // Cane nato più di 5 anni fa: l'età viene calcolata, non salvata.
         MvcResult result = mockMvc.perform(post("/dog")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -187,9 +187,9 @@ class DogControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---- SUSPENDED: sola lettura (ticket 12) ----
+    // ---- socio SUSPENDED: solo lettura ----
 
-    /** Porta a SUSPENDED il membre dato (via DAO, bypassando la cascata del ticket 15). */
+    /** Mette il socio a SUSPENDED direttamente nel DB (senza annullare le prenotazioni). */
     private void suspend(String email) {
         Member member = (Member) appUserDao.findByEmail(email).orElseThrow();
         member.setMemberStatus(MemberStatus.SUSPENDED);
@@ -198,9 +198,8 @@ class DogControllerTest {
 
     @Test
     void active_member_can_create_dog_returns_201() throws Exception {
-        // Caso positivo che DISCRIMINA il gate: senza questo, se la SpEL "principal.appUser.activeMember"
-        // non si risolvesse, @PreAuthorize negherebbe e tutti i "SUSPENDED -> 403" passerebbero comunque
-        // col gate rotto e ogni membre (anche attivo) bloccato. owner-a resta ACTIVE (default alla register).
+        // Caso positivo: un socio ACTIVE può creare un cane. Senza questo, se @IsActiveMember fosse rotto
+        // e bloccasse tutti, i test "SUSPENDED -> 403" passerebbero lo stesso.
         mockMvc.perform(post("/dog")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -246,7 +245,7 @@ class DogControllerTest {
         createDog(tokenA, "Rex", "2022-03-15");   // creato mentre attivo
         suspend("owner-a@test.fr");
 
-        // La sospensione morde solo le scritture: la lettura resta intatta.
+        // Il socio sospeso può ancora leggere.
         mockMvc.perform(get("/dog").header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))

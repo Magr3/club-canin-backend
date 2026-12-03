@@ -30,14 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione su {@code GET/PUT /profile/me} e {@code POST /profile/me/password}: il profilo
- * self-service <b>role-agnostic</b>. Cuore del ticket: la mina disinnescata — un Coach (che ha
- * {@code isActiveMember == false} per costruzione) legge e scrive il proprio profilo senza 403 — e il
- * {@code role} derivato dal tipo ({@code USER/COACH/ADMIN}, senza prefisso {@code ROLE_}), contratto
- * stabile per il frontend. Il gate {@code @CanWriteOwnProfile} vale solo per il membre sospeso.
- * <p>
- * {@code MemberProfileControllerTest} resta il guardiano della non-regressione di {@code /member/me}:
- * qui si verifica solo che i coach continuino a essere respinti da quel path (403).
+ * Test di GET/PUT /profile/me e POST /profile/me/password per tutti i ruoli.
+ * Il coach deve poter modificare il proprio profilo (isActiveMember è false per lui, quindi non posso usare @IsActiveMember).
+ * Il ruolo restituito è USER, COACH o ADMIN.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -60,10 +55,10 @@ class ProfileControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // MEMBER: creato via register (Member ACTIVE, isAdmin=false -> ROLE_USER derivato).
+        // Socio: ROLE_USER.
         memberToken = registerAndLogin("membre@club.fr");
 
-        // COACH: sottotipo Coach, isAdmin=false -> ROLE_COACH derivato (ADR-0002).
+        // Coach: ROLE_COACH.
         Coach coach = new Coach();
         coach.setFirstName("Sophie");
         coach.setLastName("Martin");
@@ -74,7 +69,7 @@ class ProfileControllerTest {
         coachDao.save(coach);
         coachToken = login("coach@club.fr");
 
-        // ADMIN: AppUser nudo con isAdmin=true -> ROLE_ADMIN derivato (indipendente dal sottotipo).
+        // Admin: AppUser con isAdmin=true -> ROLE_ADMIN.
         AppUser admin = new AppUser();
         admin.setFirstName("Alice");
         admin.setLastName("Responsable");
@@ -86,7 +81,7 @@ class ProfileControllerTest {
         adminToken = login("admin@club.fr");
     }
 
-    // ---- GET /profile/me : 200 + role esatto, per ogni ruolo ----
+    // ---- GET /profile/me: ruolo giusto per ognuno ----
 
     @Test
     void get_profile_as_member_returns_role_user() throws Exception {
@@ -125,11 +120,11 @@ class ProfileControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---- PUT /profile/me : la mina disinnescata (coach 204), gate sul sospeso ----
+    // ---- PUT /profile/me ----
 
     @Test
     void put_profile_as_coach_updates_and_persists() throws Exception {
-        // La mina: un Coach ha isActiveMember() == false. @CanWriteOwnProfile passa lo stesso -> 204.
+        // Il coach ha isActiveMember() == false ma deve poter modificare il profilo: 204.
         mockMvc.perform(put("/profile/me")
                         .header("Authorization", "Bearer " + coachToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -172,7 +167,7 @@ class ProfileControllerTest {
 
     @Test
     void put_profile_as_suspended_member_is_forbidden() throws Exception {
-        // Il gate @CanWriteOwnProfile vale per il Membre: SUSPENDED -> isProfileWritable() false -> 403.
+        // Socio SUSPENDED: 403.
         Member member = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
         member.setMemberStatus(MemberStatus.SUSPENDED);
         memberDao.save(member);
@@ -188,7 +183,7 @@ class ProfileControllerTest {
 
     @Test
     void get_profile_as_suspended_member_still_reads() throws Exception {
-        // La lettura non e gateata: un sospeso legge sempre il proprio profilo (200).
+        // La lettura funziona anche da sospeso.
         Member member = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
         member.setMemberStatus(MemberStatus.SUSPENDED);
         memberDao.save(member);
@@ -200,7 +195,7 @@ class ProfileControllerTest {
 
     @Test
     void put_profile_ignores_sensitive_fields_in_body() throws Exception {
-        // Anti-tamper: i campi fuori dal DTO (isAdmin, email, id, registrationDate) restano invariati.
+        // I campi fuori dal DTO (isAdmin, email, id, registrationDate) non cambiano.
         mockMvc.perform(put("/profile/me")
                         .header("Authorization", "Bearer " + coachToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -239,7 +234,7 @@ class ProfileControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // ---- /member/me resta membre-only: il coach e ancora respinto (non-regressione) ----
+    // ---- /member/me resta solo per i soci ----
 
     @Test
     void get_member_me_as_coach_is_still_forbidden() throws Exception {
@@ -247,11 +242,11 @@ class ProfileControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    // ---- POST /profile/me/password : generalizzato, nessun gate di stato ----
+    // ---- POST /profile/me/password ----
 
     @Test
     void change_password_as_coach_with_correct_current_rotates_login() throws Exception {
-        // Il coach non puo usare /member/me/password (403); /profile/me/password glielo consente.
+        // Il coach non può usare /member/me/password (403) ma può usare /profile/me/password.
         String newPassword = "nouveauMotDePasse1";
 
         mockMvc.perform(post("/profile/me/password")
@@ -265,7 +260,7 @@ class ProfileControllerTest {
         Coach persisted = (Coach) appUserDao.findByEmail("coach@club.fr").orElseThrow();
         assertThat(passwordEncoder.matches(newPassword, persisted.getPassword())).isTrue();
 
-        // La nuova password autentica (200), la vecchia no (401).
+        // La nuova password funziona (200), la vecchia no (401).
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -299,7 +294,7 @@ class ProfileControllerTest {
 
     @Test
     void change_password_as_suspended_member_is_allowed() throws Exception {
-        // Nessun gate di stato: la password e credenziale dell'utente (dottrina «risorse del club»).
+        // Anche un socio sospeso può cambiare la password.
         Member member = (Member) appUserDao.findByEmail("membre@club.fr").orElseThrow();
         member.setMemberStatus(MemberStatus.SUSPENDED);
         memberDao.save(member);

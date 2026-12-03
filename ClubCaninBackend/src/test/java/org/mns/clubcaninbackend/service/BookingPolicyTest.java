@@ -16,9 +16,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit test puri (niente Spring, niente DB) del componente metier centrale: la regola di
- * accettazione a 8 casi. Da uno scenario valido (happy path) si muta un solo fattore per volta,
- * cosi ogni test isola un unico motivo di rifiuto e verifica anche l'ordine di valutazione.
+ * Test unitari di BookingPolicy (senza Spring e senza DB).
+ * Ogni test parte da uno scenario valido e cambia una sola cosa, così si vede un solo motivo di rifiuto.
  */
 class BookingPolicyTest {
 
@@ -27,9 +26,9 @@ class BookingPolicyTest {
 
     private final BookingPolicy policy = new BookingPolicy();
 
-    // ---- scenario valido di base (tutti i test partono da qui e mutano un solo fattore) ----
+    // ---- scenario valido di partenza ----
 
-    private Member owner;   // richiedente/proprietario
+    private Member owner;
     private Dog dog;
     private CourseType courseType;
     private Course course;
@@ -49,7 +48,7 @@ class BookingPolicyTest {
 
         dog = new Dog();
         dog.setId(7);
-        dog.setDateOfBirth(LocalDate.of(2025, 1, 1)); // 20 mesi alla data del corso: dentro [6, 24]
+        dog.setDateOfBirth(LocalDate.of(2025, 1, 1)); // 20 mesi alla data del corso: tra 6 e 24
         dog.setOwner(owner);
 
         course = new Course();
@@ -100,21 +99,21 @@ class BookingPolicyTest {
     @Test
     void course_in_past_is_rejected() {
         validScenario();
-        course.setDate(LocalDate.of(2026, 1, 1)); // prima di TODAY, ma ancora OPEN
+        course.setDate(LocalDate.of(2026, 1, 1)); // data passata ma ancora OPEN
         assertThat(evaluate()).contains(BookingRejectionReason.COURSE_IN_PAST);
     }
 
     @Test
     void age_above_max_is_rejected() {
         validScenario();
-        dog.setDateOfBirth(LocalDate.of(2020, 1, 1)); // ~80 mesi alla data del corso, > ageMax 24
+        dog.setDateOfBirth(LocalDate.of(2020, 1, 1)); // troppo vecchio (> 24 mesi)
         assertThat(evaluate()).contains(BookingRejectionReason.AGE_NOT_ELIGIBLE);
     }
 
     @Test
     void age_below_min_is_rejected() {
         validScenario();
-        dog.setDateOfBirth(LocalDate.of(2026, 6, 1)); // ~3 mesi alla data del corso, < ageMin 6
+        dog.setDateOfBirth(LocalDate.of(2026, 6, 1)); // troppo giovane (< 6 mesi)
         assertThat(evaluate()).contains(BookingRejectionReason.AGE_NOT_ELIGIBLE);
     }
 
@@ -124,7 +123,7 @@ class BookingPolicyTest {
         Skill obedience = new Skill();
         obedience.setId(99);
         courseType.setRequiredSkills(Set.of(obedience));
-        dogSkillIds = Set.of(); // il cane non possiede la skill richiesta
+        dogSkillIds = Set.of();
         assertThat(evaluate()).contains(BookingRejectionReason.MISSING_REQUIRED_SKILLS);
     }
 
@@ -138,11 +137,11 @@ class BookingPolicyTest {
     @Test
     void course_full_is_rejected() {
         validScenario();
-        confirmedCount = 5; // == maxParticipants
+        confirmedCount = 5;
         assertThat(evaluate()).contains(BookingRejectionReason.COURSE_FULL);
     }
 
-    // ---- casi limite dell'eligibilita d'eta ----
+    // ---- casi limite sull'età ----
 
     @Test
     void required_skills_present_is_accepted() {
@@ -150,15 +149,15 @@ class BookingPolicyTest {
         Skill obedience = new Skill();
         obedience.setId(99);
         courseType.setRequiredSkills(Set.of(obedience));
-        dogSkillIds = Set.of(99); // il cane possiede la skill richiesta
+        dogSkillIds = Set.of(99);
         assertThat(evaluate()).isEmpty();
     }
 
     @Test
     void null_age_max_means_no_upper_bound() {
         validScenario();
-        courseType.setAgeMax(null);                    // band aperto (es. Adulte 24+)
-        dog.setDateOfBirth(LocalDate.of(2015, 1, 1));  // molto vecchio: comunque idoneo
+        courseType.setAgeMax(null);                    // nessun limite massimo
+        dog.setDateOfBirth(LocalDate.of(2015, 1, 1));
         assertThat(evaluate()).isEmpty();
     }
 }

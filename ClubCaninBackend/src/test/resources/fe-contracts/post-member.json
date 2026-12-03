@@ -1,7 +1,5 @@
-// SOURCE: club-canin-frontend/src/app/core/member.service.ts -> CreateMemberPayload (POST /member, createMember)
-// VINCOLANTE: se cambi CreateMemberPayload nel service Angular, aggiorna QUESTO file. Il test
-// FrontendPayloadContractTest asserisce solo che questo body reale del FE e' accettato (201) --
-// non l'uguaglianza della risposta. memberStatus/isAdmin/registrationDate NON sono qui: server-owned.
+// Body inviato da member.service.ts -> CreateMemberPayload (POST /member). Se cambia il service, aggiorna questo file.
+// Niente memberStatus/isAdmin/registrationDate: li mette il server.
 {
   "firstName": "Sophie",
   "lastName": "Laurent",

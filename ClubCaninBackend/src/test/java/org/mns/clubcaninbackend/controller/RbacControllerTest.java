@@ -37,10 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sul RBAC delle scritture amministrative: le mutazioni del catalogo e i CRUD
- * degli account sono riservati ad ADMIN (403 per USER/COACH, 2xx per ADMIN), mentre il catalogo
- * pubblico e il flusso proprietario (prenotazione) restano invariati. Token emessi via login sul
- * profilo test (H2), account creati via DAO come negli altri test controller.
+ * Test dei permessi: le modifiche al catalogo e la gestione utenti sono solo per ADMIN
+ * (403 per USER e COACH); catalogo pubblico e prenotazioni del socio funzionano come prima.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -71,7 +69,7 @@ class RbacControllerTest {
         userToken = registerAndLogin("user@club.fr");
         userId = appUserDao.findByEmail("user@club.fr").orElseThrow().getId();
 
-        // COACH: sottotipo Coach, isAdmin=false -> ROLE_COACH derivato (ADR-0002).
+        // Coach: ROLE_COACH.
         coach = new Coach();
         coach.setFirstName("Sophie");
         coach.setLastName("Martin");
@@ -82,7 +80,7 @@ class RbacControllerTest {
         coachDao.save(coach);
         coachToken = login("coach@club.fr");
 
-        // Tipo "adulto" senza tetto d'eta: idoneo a qualsiasi cane, riusato dai body dei corsi.
+        // Tipo di corso senza limite di età.
         adultType = new CourseType();
         adultType.setName("Adulte");
         adultType.setDescription("Cours pour chien adulte");
@@ -90,7 +88,7 @@ class RbacControllerTest {
         adultType.setAgeMax(null);
         courseTypeDao.save(adultType);
 
-        // ADMIN: AppUser "nudo" con isAdmin=true -> ROLE_ADMIN derivato (ADR-0002).
+        // Admin: AppUser con isAdmin=true -> ROLE_ADMIN.
         AppUser admin = new AppUser();
         admin.setFirstName("Alice");
         admin.setLastName("Responsable");
@@ -102,7 +100,7 @@ class RbacControllerTest {
         adminToken = login("admin@club.fr");
     }
 
-    // ---- scritture catalogo: solo ADMIN ----
+    // ---- modifiche al catalogo: solo ADMIN ----
 
     @Test
     void create_course_is_forbidden_for_user() throws Exception {
@@ -148,7 +146,7 @@ class RbacControllerTest {
                 .andExpect(status().isCreated());
     }
 
-    // ---- CRUD utenti: solo ADMIN (incluse le liste) ----
+    // ---- gestione utenti: solo ADMIN ----
 
     @Test
     void delete_user_is_forbidden_for_user() throws Exception {
@@ -181,16 +179,8 @@ class RbacControllerTest {
     }
 
     /**
-     * Le competenze acquisite non hanno superficie di lettura aperta (ticket 49, blocco C). Le due GET
-     * dello scaffolding erano soltanto {@code authenticated}: nessun {@code @IsAdmin}, nessuno scoping
-     * sul chiamante. Un socio qualunque leggeva cosi' i progressi di <b>tutti</b> i cani del club — il
-     * caso e' della famiglia anti-IDOR del 03/05a, con la differenza che qui non c'era neppure un
-     * parametro da falsificare: bastava chiamare {@code /list}.
-     *
-     * <p>I due codici attesi dicono la stessa cosa da due lati: {@code /acquired-skill/list} non e'
-     * piu' mappato affatto (404), mentre {@code /acquired-skill/&#123;dogId&#125;/&#123;skillId&#125;}
-     * esiste ancora per PUT e DELETE ({@code @IsAdmin}) ma non per GET (405 — un path puo' esistere per
-     * un verbo e non per un altro, e' la lezione del 48). In entrambi i casi: nessuna lettura.
+     * Le GET su /acquired-skill sono state tolte: permettevano a qualsiasi socio di vedere
+     * le competenze di tutti i cani del club.
      */
     @Test
     void acquired_skill_has_no_open_read_surface_for_user() throws Exception {
@@ -200,7 +190,7 @@ class RbacControllerTest {
                 .andExpect(status().isMethodNotAllowed());
     }
 
-    // ---- forbidden = 403 pulito, non 401, senza stack trace ----
+    // ---- 403 pulito, non 401 ----
 
     @Test
     void forbidden_write_returns_403_not_401_and_no_stack_trace() throws Exception {
@@ -212,7 +202,7 @@ class RbacControllerTest {
                 .andExpect(content().string(not(containsString("Exception"))));
     }
 
-    // ---- nessuna regressione: pubblico e proprietario ----
+    // ---- catalogo pubblico e prenotazioni funzionano ancora ----
 
     @Test
     void catalogue_is_public_and_returns_200_without_token() throws Exception {
@@ -222,7 +212,7 @@ class RbacControllerTest {
 
     @Test
     void owner_can_book_his_dog_returns_201() throws Exception {
-        // Dominio invariato: un USER-Member proprietario prenota il proprio cane su una seance aperta.
+        // Un socio prenota il proprio cane su una séance aperta.
         int breedId = createBreed();
         int dogId = createDog(userToken, breedId);
         int courseId = createOpenAdultCourse();

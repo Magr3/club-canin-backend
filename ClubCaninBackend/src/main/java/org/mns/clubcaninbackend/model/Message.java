@@ -13,11 +13,8 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Un messaggio dentro un {@link MessageThread} (modello a rubrica). Immutabile: niente modifica
- * ne' cancellazione. Il <b>mittente arriva sempre dal JWT</b>, mai dal body (anti-spoofing); il
- * destinatario e' <b>implicito</b> ({@code thread.other(sender)}), percio' non e' un campo.
- * Rispetto alla vecchia entita' scaffoldata sono stati <b>rimossi</b> {@code isRead} (sostituito da
- * {@code lastReadAt} sul thread) e {@code receiver} (derivabile dall'altro partecipante).
+ * Messaggio di una conversazione. Non si modifica né si cancella.
+ * Il mittente viene dal JWT; il destinatario non serve salvarlo, è l'altro partecipante del thread.
  */
 @Getter
 @Setter

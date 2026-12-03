@@ -10,10 +10,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
-/**
- * Genera e valida i JWT. Il secret arriva dalla configurazione (variabile d'ambiente JWT_SECRET),
- * mai hardcoded nel codice; il token ha sempre una scadenza. jjwt 0.12.x.
- */
+/** Genera e valida i JWT. Il secret viene dalla configurazione (JWT_SECRET), il token ha sempre una scadenza. */
 @Service
 public class JwtService {
 
@@ -27,7 +24,7 @@ public class JwtService {
         this.expirationMs = expirationMs;
     }
 
-    /** Emette un token il cui subject e l'email (login univoco) dell'utente. */
+    /** Il subject del token è l'email dell'utente. */
     public String generateToken(String email) {
         Date now = new Date();
         Date expiration = new Date(now.getTime() + expirationMs);
@@ -39,7 +36,7 @@ public class JwtService {
                 .compact();
     }
 
-    /** Estrae l'email dal token, oppure null se il token e assente/scaduto/manomesso. */
+    /** Restituisce l'email dal token, o null se il token è scaduto o non valido. */
     public String extractEmail(String token) {
         try {
             return Jwts.parser()

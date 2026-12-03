@@ -19,9 +19,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * CRUD dei cani limitato al proprietario. Il proprietario (owner) e sempre ricavato dal JWT,
- * mai da un id nel body: il server verifica la proprieta dell'oggetto e risponde 403 su un cane
- * altrui (anti-IDOR). L'eta del cane e derivata da dateOfBirth alla lettura (mai persistita).
+ * CRUD dei cani del socio loggato. Il proprietario viene dal JWT, mai dal body:
+ * su un cane di un altro si risponde 403 (anti-IDOR). L'età si calcola da dateOfBirth, non si salva.
  */
 @RestController
 @CrossOrigin
@@ -33,7 +32,7 @@ public class DogController {
         this.dogDao = dogDao;
     }
 
-    /** Il Member autenticato. Un account non-Member (Coach/Admin) non possiede cani: 403. */
+    /** Socio loggato. Coach e admin non hanno cani -> 403. */
     private Member currentOwner(AppUserDetails principal) {
         AppUser appUser = principal.getAppUser();
         if (!(appUser instanceof Member member)) {
@@ -70,7 +69,7 @@ public class DogController {
     public ResponseEntity<Dog> createDog(@RequestBody @Validated(Dog.OnCreate.class) Dog dogToInsert,
                                          @AuthenticationPrincipal AppUserDetails principal) {
         dogToInsert.setId(null);
-        dogToInsert.setOwner(currentOwner(principal));   // owner dal JWT, mai dal body
+        dogToInsert.setOwner(currentOwner(principal));   // proprietario dal JWT, non dal body
         dogDao.save(dogToInsert);
         return new ResponseEntity<>(dogToInsert, HttpStatus.CREATED);
     }
@@ -92,7 +91,7 @@ public class DogController {
         }
 
         dogToUpdate.setId(id);
-        dogToUpdate.setOwner(existing.getOwner());   // proprietario immutabile
+        dogToUpdate.setOwner(existing.getOwner());   // il proprietario non cambia
         dogToUpdate.setBreed(existing.getBreed());
         dogDao.save(dogToUpdate);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);

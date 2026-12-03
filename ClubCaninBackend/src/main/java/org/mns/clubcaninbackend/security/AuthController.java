@@ -22,10 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
-/**
- * Registrazione e login. La registrazione crea un proprietario (Member, ruolo USER derivato);
- * la password e sempre salvata hashata (BCrypt). Il login valido restituisce un JWT.
- */
+/** Registrazione e login. La registrazione crea un Member con la password hashata (BCrypt), il login restituisce un JWT. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -47,9 +44,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<Void> register(@RequestBody @Valid RegisterRequest request) {
-        // Il 409 porta il suo {message} (ApiError), non e nudo (ticket 50). L'inscription publique e'
-        // la superficie dove il messaggio conta di piu': chi si iscrive non ha un admin accanto che
-        // sappia interpretare un codice di stato senza testo.
+        // 409 con un messaggio leggibile: chi si iscrive deve capire che l'email è già usata.
         if (appUserDao.existsByEmail(request.email())) {
             throw new EmailAlreadyUsedException(
                     "Cette adresse email est déjà utilisée par un autre compte.");

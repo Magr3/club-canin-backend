@@ -8,11 +8,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Autorise l'ecriture du <b>propre</b> profil de l'appelant, quel que soit son role. A la difference
- * de {@link IsActiveMember} (reserve aux membres actifs), ce gate laisse passer coach et admin — qui
- * n'ont pas de statut de suspension — tout en refusant un membre suspendu. Le predicat vit sur
- * l'entite ({@link org.mns.clubcaninbackend.model.AppUser#isProfileWritable()}) : pas d'{@code instanceof}
- * ici, l'annotation reste stupide.
+ * Permette di modificare il proprio profilo: passano coach, admin e soci attivi, non un socio sospeso.
+ * La regola è in AppUser.isProfileWritable().
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

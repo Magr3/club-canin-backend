@@ -13,12 +13,7 @@ public interface DogDao extends JpaRepository<Dog, Integer> {
 
     List<Dog> findByOwner(Member owner);
 
-    /**
-     * Tutti i cani per la <b>lista admin</b> ({@code GET /dog/list}, ticket 33), con {@code breed} e
-     * {@code owner} caricati in una sola query ({@code JOIN FETCH}, no N+1): la projection
-     * {@link org.mns.clubcaninbackend.dto.AdminDogItem} ne legge nome razza e identità proprietario.
-     * Ordinati per nome del cane per un output stabile.
-     */
+    /** Tutti i cani per la lista admin, con razza e proprietario nella stessa query, ordinati per nome. */
     @Query("""
             SELECT d FROM Dog d
             JOIN FETCH d.breed
@@ -27,11 +22,7 @@ public interface DogDao extends JpaRepository<Dog, Integer> {
             """)
     List<Dog> findAllForAdmin();
 
-    /**
-     * Un cane per la <b>fiche admin</b> ({@code GET /dog/detail/{id}}, ticket 33), con {@code breed} e
-     * {@code owner} (con i recapiti) caricati in una sola query ({@code JOIN FETCH}, no N+1). Storico
-     * séance e competenze si caricano a parte (query mirate), mai per navigazione lazy.
-     */
+    /** Un cane con razza e proprietario per la scheda admin. Storico e competenze si caricano a parte. */
     @Query("""
             SELECT d FROM Dog d
             JOIN FETCH d.breed

@@ -48,12 +48,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sull'apertura di {@code POST /acquired-skill} al coach (caso d'uso C5,
- * ADR-0005: il feedback del coach È un {@code AcquiredSkill}). Copre: coach titolare → 201 col
- * coach dal token (anti-falsificazione: il body indica un altro coach, ignorato); séance altrui,
- * prenotazione CANCELLED, coach INACTIVE, Membre → 403; anonimo → 401; doppione → 409; admin
- * invariato; e l'<b>effetto di dominio</b> — validare la competenza richiesta sblocca la prenotazione
- * altrimenti rifiutata con {@code MISSING_REQUIRED_SKILLS} (6° check di {@code BookingPolicy}).
+ * Test di POST /acquired-skill per i coach: il coach della séance può validare (coach preso dal token),
+ * gli altri casi danno 403/401/409, e una competenza validata sblocca una prenotazione che prima era rifiutata.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -115,15 +111,15 @@ class AcquiredSkillValidationControllerTest {
         assis = createSkill("Assis");
     }
 
-    // ---- coach titolare: 201 + coach dal token (anti-falsificazione) ----
+    // ---- coach della séance: 201, coach preso dal token ----
 
     @Test
     void coach_validates_dog_of_own_seance_with_coach_from_token() throws Exception {
         Dog rex = createDog();
-        // rex ha partecipato (CONFIRMED) a una séance di A → A può validare
+        // rex ha partecipato a una séance di A: A può validare
         reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
 
-        // body indica coachB come validatore: dev'essere IGNORATO (coach dal token = A)
+        // il body indica coachB ma deve vincere il token (coachA)
         postAcquiredSkill(rex.getId(), assis.getId(), coachB.getId(), coachAToken)
                 .andExpect(status().isCreated());
 
@@ -137,7 +133,7 @@ class AcquiredSkillValidationControllerTest {
         Dog rex = createDog();
         reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
 
-        // il body NON porta il coach (l'attore lo mette il server): comunque 201
+        // senza coach nel body: 201 lo stesso
         postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken)
                 .andExpect(status().isCreated());
 
@@ -146,14 +142,11 @@ class AcquiredSkillValidationControllerTest {
         assertThat(saved.getCoach().getId()).isEqualTo(coachA.getId());
     }
 
-    // ---- acquisitionDate server-owned per il coach (il difetto: 400 sistematico su séance futura) ----
+    // ---- data di acquisizione decisa dal server per il coach ----
 
     /**
-     * <b>Il difetto.</b> Il frontend inviava come {@code acquisitionDate} la data <b>della séance</b>. Su
-     * una séance <b>futura</b> — cioè su tutto il planning del coach — il campo violava
-     * {@code @PastOrPresent(OnCreate)} e la validazione falliva con <b>400 sistematico</b>: il gesto
-     * centrale dell'area coach non ha mai funzionato. Ora la data è imposta dal server e una data futura
-     * nel corpo è semplicemente ignorata, come già accadeva per il {@code coach}.
+     * Prima il frontend mandava la data della séance: per una séance futura @PastOrPresent dava 400.
+     * Ora la data la mette il server e quella del body viene ignorata.
      */
     @Test
     void coach_validating_from_a_future_seance_is_created_and_date_is_today() throws Exception {
@@ -171,7 +164,7 @@ class AcquiredSkillValidationControllerTest {
                 .isEqualTo(LocalDate.now());
     }
 
-    /** Il payload reale del frontend dopo il passaggio a data server-owned: nessun campo data. */
+    /** Payload reale del frontend: senza data. */
     @Test
     void coach_validating_without_acquisition_date_in_body_is_created() throws Exception {
         Dog rex = createDog();
@@ -185,10 +178,7 @@ class AcquiredSkillValidationControllerTest {
         assertThat(saved.getAcquisitionDate()).isEqualTo(LocalDate.now());
     }
 
-    /**
-     * Il percorso admin conserva la registrazione <b>retroattiva</b>: è la ragione per cui esiste (l'admin
-     * registra chi ha validato e quando). La data del corpo è onorata, non sovrascritta.
-     */
+    /** L'admin può registrare una validazione con una data passata: viene rispettata. */
     @Test
     void admin_acquisition_date_from_body_is_honoured() throws Exception {
         Dog rex = createDog();
@@ -202,7 +192,7 @@ class AcquiredSkillValidationControllerTest {
         assertThat(saved.getAcquisitionDate()).isEqualTo(lastMonth);
     }
 
-    /** Sul percorso admin la data resta un dato del corpo, quindi resta vincolata: mai nel futuro. */
+    /** Per l'admin la data non può essere nel futuro. */
     @Test
     void admin_with_future_acquisition_date_is_bad_request() throws Exception {
         Dog rex = createDog();
@@ -214,7 +204,7 @@ class AcquiredSkillValidationControllerTest {
                 .isEmpty();
     }
 
-    /** E resta obbligatoria: l'admin non ha un «ora» implicito da cui dedurla. */
+    /** Per l'admin la data è obbligatoria. */
     @Test
     void admin_without_acquisition_date_is_bad_request() throws Exception {
         Dog rex = createDog();
@@ -225,7 +215,7 @@ class AcquiredSkillValidationControllerTest {
                 .isEmpty();
     }
 
-    // ---- 403: partecipazione assente / annullata / coach inattivo / membre ----
+    // ---- 403 ----
 
     @Test
     void coach_validating_dog_of_other_seance_is_forbidden() throws Exception {
@@ -242,7 +232,7 @@ class AcquiredSkillValidationControllerTest {
     @Test
     void coach_validating_dog_with_only_cancelled_reservation_is_forbidden() throws Exception {
         Dog rex = createDog();
-        // unica prenotazione sulla séance di A è CANCELLED: mai realmente partecipato
+        // la prenotazione sulla séance di A è CANCELLED: non ha partecipato
         reserve(createCourse(coachA, courseType), rex, ReservationStatus.CANCELLED);
 
         postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken)
@@ -255,7 +245,7 @@ class AcquiredSkillValidationControllerTest {
     void inactive_coach_is_forbidden() throws Exception {
         Dog rex = createDog();
         reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
-        // A viene ritirato: non valida più
+        // A diventa INACTIVE
         coachA.setStatus(CoachStatus.INACTIVE);
         coachDao.save(coachA);
 
@@ -281,7 +271,7 @@ class AcquiredSkillValidationControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---- 409: doppione ----
+    // ---- 409 ----
 
     @Test
     void duplicate_pair_is_conflict() throws Exception {
@@ -290,17 +280,16 @@ class AcquiredSkillValidationControllerTest {
 
         postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken)
                 .andExpect(status().isCreated());
-        // seconda validazione della stessa coppia (dog, skill) → 409
         postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken)
                 .andExpect(status().isConflict());
     }
 
-    // ---- admin invariato ----
+    // ---- admin ----
 
     @Test
     void admin_can_still_validate() throws Exception {
         Dog rex = createDog();
-        // l'admin non ha bisogno della partecipazione: designa il coach nel body
+        // l'admin non ha bisogno che il cane abbia partecipato
         postAcquiredSkill(rex.getId(), assis.getId(), coachB.getId(), adminToken)
                 .andExpect(status().isCreated());
 
@@ -309,27 +298,26 @@ class AcquiredSkillValidationControllerTest {
         assertThat(saved.getCoach().getId()).isEqualTo(coachB.getId());
     }
 
-    // ---- effetto di dominio: sblocca la prenotazione (6° check di BookingPolicy) ----
+    // ---- la competenza validata sblocca la prenotazione ----
 
     @Test
     void validating_required_skill_unblocks_booking() throws Exception {
         Dog rex = createDog();
-        // partecipazione di rex a una séance di A (senza requisiti) → A potrà validare
+        // rex partecipa a una séance di A, così A può validare
         reserve(createCourse(coachA, courseType), rex, ReservationStatus.CONFIRMED);
 
-        // corso che ESIGE la competenza "Assis"
+        // corso che richiede "Assis"
         CourseType advancedType = createCourseType("Perfectionnement", 0, null, assis);
         Course advanced = createCourse(coachA, advancedType);
 
-        // prima della validazione: MISSING_REQUIRED_SKILLS → 422
+        // prima: 422 MISSING_REQUIRED_SKILLS
         book(advanced.getId(), rex.getId(), memberToken)
                 .andExpect(status().isUnprocessableEntity());
 
-        // il coach valida la competenza richiesta
         postAcquiredSkill(rex.getId(), assis.getId(), null, coachAToken)
                 .andExpect(status().isCreated());
 
-        // ora la stessa prenotazione passa → 201
+        // dopo: 201
         book(advanced.getId(), rex.getId(), memberToken)
                 .andExpect(status().isCreated());
     }
@@ -420,16 +408,12 @@ class AcquiredSkillValidationControllerTest {
         reservationDao.save(reservation);
     }
 
-    /** Corpo di POST /acquired-skill; se {@code coachId} è null il campo coach è omesso. */
+    /** Body di POST /acquired-skill (senza coach se coachId è null). */
     private String body(int dogId, int skillId, Integer coachId) {
         return body(dogId, skillId, coachId, LocalDate.now().toString());
     }
 
-    /**
-     * Come sopra, ma con la {@code acquisitionDate} scelta dal chiamante; se {@code acquisitionDate} è
-     * null il campo è <b>omesso</b> dal corpo (è il payload reale del frontend dopo il passaggio a
-     * data server-owned).
-     */
+    /** Come sopra ma con la data; se è null il campo non c'è. */
     private String body(int dogId, int skillId, Integer coachId, String acquisitionDate) {
         String coachPart = coachId == null ? "" : "\"coach\":{\"id\":%d},".formatted(coachId);
         String datePart = acquisitionDate == null

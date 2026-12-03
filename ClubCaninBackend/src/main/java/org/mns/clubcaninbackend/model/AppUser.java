@@ -1,6 +1,5 @@
 package org.mns.clubcaninbackend.model;
 
-
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
@@ -72,17 +71,12 @@ public class AppUser {
     @JsonView(AppUserView.class)
     protected String photo;
 
-    // Server-owned per ogni AppUser: la data d'iscrizione e' "adesso", mai dettata dal client -> nessuna
-    // validazione OnCreate qui (esigerla rifiuterebbe con 400 il payload reale del FE, che non la manda:
-    // stessa classe di 38/41). L'invariante "mai null" e' garantita in un punto solo dal @PrePersist sotto
-    // (copre member/coach/user/register), non da N controller separati. Vedi 41a/41b + censimento 42.
+    // Data di iscrizione messa dal server nel @PrePersist qui sotto, il client non la manda.
     @Column(name = "registration_date", nullable = false)
     @JsonView(AppUserView.class)
     protected LocalDate registrationDate;
 
-    // isAdmin e' server-owned come registrationDate: i controller lo forzano a false in create, l'update lo
-    // preserva dal DB (mai letto dal body), e il default di campo qui vale false. Nessun @NotNull(OnCreate):
-    // sarebbe irraggiungibile (constraint morto) e direbbe al client di mandare cio' che il server ignora.
+    // isAdmin lo decide il server (false in creazione, invariato in update), non arriva dal body.
     @Column(name = "is_admin", nullable = false)
     @JsonView(AppUserView.class)
     protected Boolean isAdmin = false;
@@ -91,13 +85,8 @@ public class AppUser {
     protected List<Message> sentMessages = new ArrayList<>();
 
     /**
-     * La data d'iscrizione e' server-owned per <b>ogni</b> {@code AppUser} : e' "adesso" al momento della
-     * creazione, mai un valore del client. Garantirla in un punto solo — qui, alla persistenza — evita di
-     * ripetere {@code setRegistrationDate(now())} in ogni controller di creazione ({@code POST /member},
-     * {@code /coach}, {@code /user}, {@code register}) e di dimenticarlo nel prossimo (il buco del 41a su
-     * {@code createCoach}/{@code createUser}). Scatta solo su {@code persist} (insert), non su {@code merge}
-     * (update) : il {@code PUT} preserva la data dal DB e questo callback non la tocca. Se il chiamante l'ha
-     * gia' impostata (es. {@code register}), resta la sua. Vedi 41b + censimento 42.
+     * Imposta la data di iscrizione al momento dell'insert, così non devo ricordarmelo in ogni controller.
+     * Non scatta in update, e se la data è già impostata la lascia.
      */
     @PrePersist
     protected void assignRegistrationDateIfMissing() {
@@ -107,10 +96,8 @@ public class AppUser {
     }
 
     /**
-     * Un compte banni ne peut plus s'authentifier (cf. {@code AppUserDetails.isEnabled}).
-     * Faux par defaut sur la base : seul un sous-type qui connait un statut de bannissement (Member)
-     * peut le rendre vrai. La regle de domaine vit ici, pas dans l'infrastructure de securite.
-     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "banned".
+     * Un account bannato non può più autenticarsi (vedi AppUserDetails.isEnabled).
+     * False di default, solo Member lo ridefinisce. @JsonIgnore per non esporre "banned" nel JSON.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isBanned() {
@@ -118,11 +105,8 @@ public class AppUser {
     }
 
     /**
-     * Un membre actif peut ecrire (reserver, gerer ses chiens, modifier son profil, annuler) ;
-     * un suspendu ne peut que lire et ecrire a l'administration. Faux par defaut sur la base :
-     * seul un Member au statut ACTIVE le rend vrai (cf. {@code Member.isActiveMember}). Support de
-     * {@code @IsActiveMember} : la regle de domaine vit ici, pas dans l'infrastructure de securite.
-     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "activeMember".
+     * Un socio attivo può scrivere (prenotare, gestire i cani, ecc.), uno sospeso può solo leggere e scrivere all'admin.
+     * False di default, true solo per un Member ACTIVE. Usato da @IsActiveMember.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isActiveMember() {
@@ -130,13 +114,8 @@ public class AppUser {
     }
 
     /**
-     * Peut-il ecrire son <b>propre</b> profil ? Vrai par defaut : un coach ou un admin ecrit toujours
-     * son profil (il n'a pas de statut de suspension). Seul un Member le restreint a son statut ACTIVE
-     * (cf. {@code Member.isProfileWritable}), pour que la suspension du ticket 12 gele aussi le profil.
-     * Support de {@code @CanWriteOwnProfile}. Distinct de {@code isActiveMember} : ce gate-la vaut pour
-     * tout {@code AppUser}, alors qu'un coach a {@code isActiveMember == false} par construction et
-     * serait a tort refuse (403) sur son propre profil. La regle vit sur l'entite, pas dans la securite.
-     * {@code @JsonIgnore} : sans, Jackson exposerait ce getter booleen comme propriete "profileWritable".
+     * Può modificare il proprio profilo? True di default (coach e admin non vengono sospesi), Member lo ridefinisce.
+     * Non uso isActiveMember perché per un coach è sempre false e prenderebbe 403. Usato da @CanWriteOwnProfile.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isProfileWritable() {

@@ -15,9 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Legge il Bearer token dall'header Authorization, lo valida e popola il SecurityContext.
- * Se il token e assente o invalido lascia passare la richiesta senza autenticazione:
- * saranno le regole di autorizzazione a decidere (401/403).
+ * Legge il token Bearer dall'header Authorization, lo valida e riempie il SecurityContext.
+ * Se il token manca o non è valido la richiesta passa senza utente: decidono poi le regole di sicurezza (401/403).
  */
 @Component
 public class JwtFilter extends OncePerRequestFilter {
@@ -44,9 +43,8 @@ public class JwtFilter extends OncePerRequestFilter {
             String email = jwtService.extractEmail(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = appUserDetailsService.loadUserByUsername(email);
-                // L'utente e ricaricato dal DB a ogni richiesta: un account disabilitato (banni)
-                // cade a 401 anche con un token gia emesso. Il filtro NON invoca da se i controlli
-                // di stato di UserDetails, quindi va applicato esplicitamente qui.
+                // Ricarico l'utente dal DB a ogni richiesta, così un utente bannato viene bloccato anche con un token ancora valido.
+                // Il filtro non chiama isEnabled() da solo, quindi lo controllo qui.
                 if (userDetails.isEnabled()) {
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(

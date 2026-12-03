@@ -50,12 +50,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sui KPI del dashboard admin (GET /admin/stats, ticket 36): i 5 contatori su un
- * dataset noto, il caso denominatore-0 del taux, il gating (403 membre / 401 anonimo) e un <b>canary
- * «contare senza caricare»</b> — via statistiche Hibernate — che verifica che le entità contate
- * (Course/Dog/Reservation/Member) <b>non vengano materializzate</b> (COUNT/SUM, mai findAll: il vincolo
- * storico dell'hardening 02). Account creati via DAO + login (H2), come in
- * {@code AdminCourseListControllerTest}.
+ * Test di GET /admin/stats: i 5 KPI su dati noti, il caso con 0 séance, i permessi.
+ * Con le statistiche di Hibernate controllo anche che le entità non vengano caricate (solo COUNT/SUM).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -77,8 +73,7 @@ class AdminStatsControllerTest {
     @Autowired EntityManagerFactory entityManagerFactory;
 
     private static final String PASSWORD = "password123";
-    // Date ancorate a today per distinguere dentro/fuori settimana ISO e passato/futuro in modo
-    // deterministico (nessuna dipendenza dal vero "oggi").
+    // Date relative a oggi, così il test non dipende dal giorno in cui gira.
     private static final LocalDate TODAY = LocalDate.now();
     private static final LocalDate WEEK_START = TODAY.with(DayOfWeek.MONDAY);
     private static final LocalDate WEEK_END = WEEK_START.plusDays(6);
@@ -122,36 +117,36 @@ class AdminStatsControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- successo: i 5 KPI su un dataset noto ----
+    // ---- i 5 KPI su dati noti ----
 
     @Test
     void stats_returns_the_five_kpis_on_a_known_dataset() throws Exception {
-        // Membres: owner (ACTIVE, da setUp) + 1 ACTIVE, 1 SUSPENDED, 1 BANNED -> adherentsActifs = 2.
+        // Soci: owner (ACTIVE) + 1 ACTIVE, 1 SUSPENDED, 1 BANNED -> adherentsActifs = 2.
         createMember("active2@club.fr", MemberStatus.ACTIVE);
         createMember("suspended@club.fr", MemberStatus.SUSPENDED);
         createMember("banned@club.fr", MemberStatus.BANNED);
 
-        // Séance nella settimana ISO corrente (OPEN, future): entrano nel taux (scope future OPEN).
+        // Séance di questa settimana, OPEN.
         Course inWeek1 = createCourse(TODAY, LocalTime.of(9, 0), 6, CourseStatus.OPEN);
         Course inWeek2 = createCourse(WEEK_END, LocalTime.of(10, 0), 4, CourseStatus.OPEN);
-        // Séance futura ma FUORI settimana (OPEN): nel taux, non in seancesSemaine.
+        // Séance futura ma della settimana prossima: conta nel tasso, non in seancesSemaine.
         Course nextWeek = createCourse(NEXT_WEEK, LocalTime.of(9, 0), 2, CourseStatus.OPEN);
-        // Séance passata (COMPLETED): fuori da tutto tranne chiensInscrits (decoy "il passato non conta").
+        // Séance passata: conta solo per chiensInscrits.
         Course past = createCourse(PAST, LocalTime.of(9, 0), 8, CourseStatus.COMPLETED);
-        // Séance futura NON OPEN (CANCELLED): conta in reservationsAVenir ma NON nel taux (scope OPEN).
+        // Séance futura annullata: conta in reservationsAVenir ma non nel tasso.
         Course futureCancelled = createCourse(NEXT_WEEK.plusDays(1), LocalTime.of(9, 0), 8, CourseStatus.CANCELLED);
 
-        // Prenotazioni. Denominatore taux = maxParticipants delle 3 OPEN future = 6+4+2 = 12.
+        // Denominatore del tasso = posti delle 3 séance future OPEN = 6+4+2 = 12.
         reserve(inWeek1, ReservationStatus.CONFIRMED);
         reserve(inWeek1, ReservationStatus.CONFIRMED);
-        reserve(inWeek1, ReservationStatus.CANCELLED);        // decoy: le CANCELLED non occupano
+        reserve(inWeek1, ReservationStatus.CANCELLED);        // le CANCELLED non contano
         reserve(inWeek2, ReservationStatus.CONFIRMED);
-        // nextWeek: 0 prenotazioni -> numeratore taux = 2+1 = 3 -> taux = 3/12 = 0.25
-        reserve(past, ReservationStatus.CONFIRMED);           // decoy: passata, fuori da reservationsAVenir e taux
-        reserve(futureCancelled, ReservationStatus.CONFIRMED); // conta in reservationsAVenir, non nel taux
+        // nextWeek senza prenotazioni -> numeratore = 2+1 = 3 -> tasso = 3/12 = 0.25
+        reserve(past, ReservationStatus.CONFIRMED);           // passata: non conta
+        reserve(futureCancelled, ReservationStatus.CONFIRMED); // conta in reservationsAVenir, non nel tasso
 
-        // reservationsAVenir = CONFIRMED su séance date>=today = inWeek1(2) + inWeek2(1) + futureCancelled(1) = 4.
-        // chiensInscrits = un cane per reserve() = 3 + 1 + 1 + 1 = 6.
+        // reservationsAVenir = 2 + 1 + 1 = 4
+        // chiensInscrits = un cane per reserve() = 6
 
         getStats(adminToken)
                 .andExpect(status().isOk())
@@ -168,41 +163,41 @@ class AdminStatsControllerTest {
         createMember("suspended@club.fr", MemberStatus.SUSPENDED);
         createMember("banned@club.fr", MemberStatus.BANNED);
 
-        // owner (ACTIVE) + active2 = 2 ; suspended/banned esclusi.
+        // owner + active2 = 2
         getStats(adminToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.adherentsActifs").value(2));
     }
 
-    // ---- edge: denominatore 0 -> taux 0 (nessuna divisione per zero) ----
+    // ---- nessuna séance future OPEN -> tasso 0 ----
 
     @Test
     void fill_rate_is_zero_when_no_open_upcoming_seance() throws Exception {
-        // Nessuna séance in scope (future OPEN): solo una passata e una futura CANCELLED.
-        createCourse(PAST, LocalTime.of(9, 0), 8, CourseStatus.OPEN);          // OPEN ma passata -> fuori scope
-        createCourse(NEXT_WEEK, LocalTime.of(9, 0), 8, CourseStatus.CANCELLED); // futura ma non OPEN -> fuori scope
+        // Solo una séance passata e una futura annullata.
+        createCourse(PAST, LocalTime.of(9, 0), 8, CourseStatus.OPEN);          // OPEN ma passata
+        createCourse(NEXT_WEEK, LocalTime.of(9, 0), 8, CourseStatus.CANCELLED); // futura ma annullata
 
         getStats(adminToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tauxRemplissage").value(0.0));
     }
 
-    // ---- seancesSemaine: le séance annullate della settimana non contano ----
+    // ---- seancesSemaine non conta le annullate ----
 
     @Test
     void weekly_seances_count_excludes_cancelled() throws Exception {
-        // Tre séance nella settimana ISO corrente: una OPEN, una COMPLETED (giorno già passato), una CANCELLED.
+        // Tre séance questa settimana: OPEN, COMPLETED e CANCELLED.
         createCourse(TODAY, LocalTime.of(9, 0), 8, CourseStatus.OPEN);
         createCourse(WEEK_START, LocalTime.of(10, 0), 8, CourseStatus.COMPLETED);
         createCourse(WEEK_END, LocalTime.of(11, 0), 8, CourseStatus.CANCELLED);
 
-        // Solo le due che hanno luogo (OPEN + COMPLETED); l'annullata non gonfia il conteggio.
+        // Contano solo OPEN e COMPLETED.
         getStats(adminToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seancesSemaine").value(2));
     }
 
-    // ---- i KPI esclusi non compaiono (nessun alert/activité inventato) ----
+    // ---- niente campi in più ----
 
     @Test
     void excluded_kpis_are_absent() throws Exception {
@@ -213,7 +208,6 @@ class AdminStatsControllerTest {
                 .andExpect(jsonPath("$.seancesSemaine").exists())
                 .andExpect(jsonPath("$.tauxRemplissage").exists())
                 .andExpect(jsonPath("$.reservationsAVenir").exists())
-                // alert e activité récente della maquette: nessun backend, non devono comparire.
                 .andExpect(jsonPath("$.seancesSousSeuil").doesNotExist())
                 .andExpect(jsonPath("$.seancesSansCoach").doesNotExist())
                 .andExpect(jsonPath("$.reservationsEnAttente").doesNotExist())
@@ -221,11 +215,11 @@ class AdminStatsControllerTest {
                 .andExpect(jsonPath("$.activiteRecente").doesNotExist());
     }
 
-    // ---- canary: contare senza caricare (COUNT/SUM, mai findAll) ----
+    // ---- conta senza caricare le entità ----
 
     @Test
     void stats_never_materializes_the_counted_entities() throws Exception {
-        // Dataset non banale, così un'eventuale findAll caricherebbe davvero delle righe.
+        // Qualche dato, così un findAll caricherebbe davvero delle righe.
         createMember("active2@club.fr", MemberStatus.ACTIVE);
         Course course = createCourse(TODAY, LocalTime.of(9, 0), 6, CourseStatus.OPEN);
         reserve(course, ReservationStatus.CONFIRMED);
@@ -237,14 +231,14 @@ class AdminStatsControllerTest {
 
         getStats(adminToken).andExpect(status().isOk());
 
-        // Le query aggregate restituiscono scalari: nessuna entità contata deve essere idratata.
+        // Le query restituiscono solo numeri: nessuna entità deve essere caricata.
         assertThat(entityLoadCount(stats, Course.class)).isZero();
         assertThat(entityLoadCount(stats, Dog.class)).isZero();
         assertThat(entityLoadCount(stats, Reservation.class)).isZero();
         assertThat(entityLoadCount(stats, Member.class)).isZero();
     }
 
-    // ---- gating ----
+    // ---- permessi ----
 
     @Test
     void member_is_forbidden() throws Exception {
@@ -256,9 +250,7 @@ class AdminStatsControllerTest {
         mockMvc.perform(get("/admin/stats")).andExpect(status().isUnauthorized());
     }
 
-    // ---- helper ----
-
-    /** Load count dell'entità dalle statistiche Hibernate; fallisce (non passa a vuoto) se il nome non è mappato. */
+/** Numero di entità caricate secondo le statistiche di Hibernate. */
     private long entityLoadCount(Statistics stats, Class<?> entity) {
         String name = Arrays.stream(stats.getEntityNames())
                 .filter(n -> n.equals(entity.getName()) || n.equals(entity.getSimpleName())

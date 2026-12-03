@@ -62,21 +62,14 @@ public class CoachController {
     @JsonView(AppUserView.class)
     public ResponseEntity<Coach> createCoach(@RequestBody @Validated(AppUser.OnCreate.class) Coach coachToInsert) {
         coachToInsert.setId(null);
-        // Unicita' dell'email: verificata QUI, come fa gia' POST /api/auth/register (AuthController).
-        // Senza, la violazione dell'indice UNIQUE su app_user.email risaliva come DataIntegrityViolation
-        // che il DataIntegrityExceptionHandler rilancia deliberatamente per le violazioni NON-FK -> 500,
-        // mentre il formulaire admin ha da sempre un ramo 409 «email deja utilisee» che restava codice
-        // morto. Il controllo e' su AppUserDao, non sul DAO del sottotipo: l'email e' unica su TUTTI gli
-        // AppUser (socio, coach, admin), non per tipo.
-        // Il 409 porta il suo {message} (ApiError), non e nudo (ticket 50): un 409 senza corpo obbliga il
-        // frontend a indovinare la causa, ed e' esattamente cio' che il blocco B del 49 ha smesso di fare.
-        // Stesso testo del duale su /member: la collisione e' su TUTTI gli AppUser, non per tipo.
+        // Controllo l'email qui: senza, il vincolo UNIQUE del DB darebbe un 500.
+        // L'email è unica su tutti gli utenti (socio, coach, admin), per questo uso AppUserDao.
         if (appUserDao.existsByEmail(coachToInsert.getEmail())) {
             throw new EmailAlreadyUsedException(
                     "Cette adresse email est déjà utilisée par un autre compte.");
         }
         coachToInsert.setIsAdmin(false);
-        // Un coach nasce sempre ACTIVE (come isAdmin=false): un eventuale valore nel body e' ignorato.
+        // Un nuovo coach è sempre ACTIVE, qualunque cosa arrivi nel body.
         coachToInsert.setStatus(CoachStatus.ACTIVE);
         coachToInsert.setPassword(passwordEncoder.encode(coachToInsert.getPassword()));
         coachDao.save(coachToInsert);
@@ -103,9 +96,7 @@ public class CoachController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
 
-        // previousStatus dal record DB prima di sovrascrivere: la disattivazione scatta sulla
-        // transizione (ACTIVE -> INACTIVE), non sullo stato finale. status arriva dal body ed e'
-        // l'unico punto di transizione del ciclo di vita del coach.
+        // Serve lo stato precedente: la disattivazione si controlla sul passaggio ACTIVE -> INACTIVE.
         CoachStatus previousStatus = optionalCoach.get().getStatus();
 
         coachToUpdate.setId(id);
@@ -114,8 +105,6 @@ public class CoachController {
         coachToUpdate.setRegistrationDate(optionalCoach.get().getRegistrationDate());
         coachToUpdate.setIsAdmin(optionalCoach.get().getIsAdmin());
 
-        // La persistenza e la guardia della disattivazione (409 se seance a venir) vivono nel metier,
-        // nella stessa transazione, mai inline qui.
         coachLifecycleService.applyStatusTransition(coachToUpdate, previousStatus);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }

@@ -51,12 +51,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sulla scheda séance del coach (GET /course/{id}/participants, casi d'uso
- * C3/C4): è il punto RGPD più pesante del progetto. Verifica lo scoping anti-IDOR (solo il coach
- * titolare legge), i soli partecipanti CONFIRMED, la projection a finalità dichiarata (nome cane +
- * età + note mediche di sicurezza + identità proprietario per la messaggeria + competenze acquisite)
- * e — canary — l'assenza di ogni dato oltre il necessario (recapiti del proprietario, grafo nudo).
- * Account creati via DAO + login sul profilo test (H2), come in {@code CoachPlanningControllerTest}.
+ * Test di GET /course/{id}/participants: solo il coach della séance può leggerla,
+ * solo partecipanti CONFIRMED, e nel JSON solo i dati necessari (niente contatti del proprietario).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -111,7 +107,7 @@ class CourseParticipantsControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- successo: forma del payload, partecipanti CONFIRMED, competenze ----
+    // ---- contenuto, solo CONFIRMED, competenze ----
 
     @Test
     void participants_returns_confirmed_only_with_dog_and_owner_cards() throws Exception {
@@ -120,20 +116,19 @@ class CourseParticipantsControllerTest {
         reserve(course, rex, ReservationStatus.CONFIRMED);
         Dog fido = createDog("Fido", null);
         reserve(course, fido, ReservationStatus.CONFIRMED);
-        // Una CANCELLED ha liberato il posto: il cane annullato non compare.
+        // Una prenotazione CANCELLED: il cane non deve comparire.
         Dog ghost = createDog("Ghost", null);
         reserve(course, ghost, ReservationStatus.CANCELLED);
 
         getParticipants(course.getId(), coachAToken)
                 .andExpect(status().isOk())
-                // header della séance
                 .andExpect(jsonPath("$.id").value(course.getId()))
                 .andExpect(jsonPath("$.date").value("2026-08-03"))
                 .andExpect(jsonPath("$.courseType.id").value(courseType.getId()))
                 .andExpect(jsonPath("$.courseType.name").value("Adulte"))
                 .andExpect(jsonPath("$.confirmedCount").value(2))
                 .andExpect(jsonPath("$.maxParticipants").value(8))
-                // 2 partecipanti CONFIRMED, ordinati per nome cane: Fido, Rex
+                // 2 partecipanti, ordinati per nome del cane
                 .andExpect(jsonPath("$.participants.length()").value(2))
                 .andExpect(jsonPath("$.participants[0].name").value("Fido"))
                 .andExpect(jsonPath("$.participants[1].name").value("Rex"))
@@ -141,15 +136,14 @@ class CourseParticipantsControllerTest {
                 .andExpect(jsonPath("$.participants[1].sex").value("MALE"))
                 .andExpect(jsonPath("$.participants[1].ageInMonths").isNumber())
                 .andExpect(jsonPath("$.participants[1].breed.name").value("Berger"))
-                // note mediche: presenti a finalità di sicurezza in sessione
+                // note mediche presenti
                 .andExpect(jsonPath("$.participants[1].medicalNotes")
                         .value("Épaule sensible — éviter les sauts répétés"))
                 .andExpect(jsonPath("$.participants[0].medicalNotes").value(nullValue()))
-                // proprietario: solo id/firstName/lastName (per la messaggeria), nessun recapito
+                // proprietario: solo id e nome
                 .andExpect(jsonPath("$.participants[1].owner.id").value(owner.getId()))
                 .andExpect(jsonPath("$.participants[1].owner.firstName").value("Marie"))
                 .andExpect(jsonPath("$.participants[1].owner.lastName").value("Curie"))
-                // il cane annullato è assente
                 .andExpect(content().string(not(containsString("Ghost"))));
     }
 
@@ -167,7 +161,7 @@ class CourseParticipantsControllerTest {
         getParticipants(course.getId(), coachAToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.participants[0].acquiredSkills.length()").value(2))
-                // ordinate per skillId: Assis (creata prima) poi Couché
+                // ordinate per skillId
                 .andExpect(jsonPath("$.participants[0].acquiredSkills[0].skillId").value(assis.getId()))
                 .andExpect(jsonPath("$.participants[0].acquiredSkills[0].name").value("Assis"))
                 .andExpect(jsonPath("$.participants[0].acquiredSkills[1].skillId").value(couche.getId()))
@@ -194,7 +188,7 @@ class CourseParticipantsControllerTest {
                 .andExpect(jsonPath("$.participants.length()").value(0));
     }
 
-    // ---- RGPD: canary anti-leak ----
+    // ---- niente dati in più (RGPD) ----
 
     @Test
     void participants_never_leaks_owner_contact_or_raw_graph() throws Exception {
@@ -203,11 +197,9 @@ class CourseParticipantsControllerTest {
 
         getParticipants(course.getId(), coachAToken)
                 .andExpect(status().isOk())
-                // nessun recapito del proprietario, nessuna password
                 .andExpect(jsonPath("$..email").doesNotExist())
                 .andExpect(jsonPath("$..phoneNumber").doesNotExist())
                 .andExpect(jsonPath("$..password").doesNotExist())
-                // nessun grafo nudo Dog/Member: niente reservations/dogs/photo del proprietario
                 .andExpect(jsonPath("$..reservations").doesNotExist())
                 .andExpect(jsonPath("$.participants[0].owner.email").doesNotExist())
                 .andExpect(jsonPath("$.participants[0].owner.phoneNumber").doesNotExist())
@@ -215,11 +207,11 @@ class CourseParticipantsControllerTest {
                 .andExpect(content().string(not(containsString("0612345678"))));
     }
 
-    // ---- gating: solo il coach titolare ----
+    // ---- permessi: solo il coach della séance ----
 
     @Test
     void participants_of_another_coach_seance_is_forbidden() throws Exception {
-        // séance di A, richiesta da B: anti-IDOR → 403
+        // séance di A chiesta da B -> 403
         Course course = createCourse(coachA, LocalDate.of(2026, 8, 3), LocalTime.of(9, 0), 8);
         reserve(course, createDog("Rex", null), ReservationStatus.CONFIRMED);
 

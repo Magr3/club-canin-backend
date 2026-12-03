@@ -4,11 +4,7 @@ import org.mns.clubcaninbackend.model.AppUser;
 import org.mns.clubcaninbackend.model.Coach;
 import org.mns.clubcaninbackend.model.Member;
 
-/**
- * Il ruolo di un {@link AppUser} nella matrice destinatari della messaggistica. Derivato dallo
- * stesso criterio della sicurezza ({@code AppUserDetails}/ADR-0002): {@code isAdmin} vince sul
- * sottotipo. Funzione <b>pura</b> (nessun DB), cosi il {@link MessagePolicy} resta testabile.
- */
+/** Ruolo di un utente per le regole della messaggistica. isAdmin ha la precedenza sul tipo. */
 public enum UserRole {
 
     MEMBER, COACH, ADMIN;
@@ -20,7 +16,7 @@ public enum UserRole {
         if (user instanceof Coach) {
             return COACH;
         }
-        // Un AppUser non-admin e' un Member (i bare AppUser del seed sono tutti admin).
+        // Un utente non admin che non è Coach è un Member.
         return MEMBER;
     }
 }

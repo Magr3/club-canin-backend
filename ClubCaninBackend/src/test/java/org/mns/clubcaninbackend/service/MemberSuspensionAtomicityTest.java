@@ -19,13 +19,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * Prova <b>comportamentale</b> dell'atomicita dichiarata dal ticket 15: se la cascata fallisce, la
- * transizione di stato del membre <b>non</b> resta persistita (rollback dell'intera transazione).
- *
- * <p>Non e {@code @Transactional}: la persistenza deve committare davvero, cosi il rollback del
- * confine {@code @Transactional} del service e osservabile in una lettura successiva. La cascata e
- * costretta a fallire mockando {@link ReservationDao#saveAll} perche lanci — il {@code save} del
- * membre, gia avvenuto nella stessa transazione, dev'essere annullato con essa.
+ * Se l'annullamento delle prenotazioni fallisce, anche la sospensione del socio deve essere annullata (rollback).
+ * Il test non è @Transactional: i dati devono essere salvati davvero per vedere il rollback.
+ * Faccio fallire reservationDao.saveAll con un mock.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -57,14 +53,13 @@ class MemberSuspensionAtomicityTest {
         member.setMemberStatus(MemberStatus.ACTIVE);
         memberId = memberDao.save(member).getId();
 
-        // La cascata (saveAll delle prenotazioni annullate) esplode nel mezzo della transazione.
         when(reservationDao.saveAll(any())).thenThrow(new RuntimeException("cascata fallita"));
 
         member.setMemberStatus(MemberStatus.SUSPENDED);
         assertThatThrownBy(() -> service.applyStatusTransition(member, MemberStatus.ACTIVE))
                 .isInstanceOf(RuntimeException.class);
 
-        // Il save del membre, avvenuto prima del fallimento, e stato annullato: resta ACTIVE.
+        // Il socio è rimasto ACTIVE.
         assertThat(memberDao.findById(memberId).orElseThrow().getMemberStatus())
                 .isEqualTo(MemberStatus.ACTIVE);
     }

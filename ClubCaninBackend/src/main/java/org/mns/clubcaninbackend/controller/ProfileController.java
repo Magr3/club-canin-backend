@@ -26,22 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Lettura e modifica self-service del <b>proprio</b> profilo. L'identita del chiamante viene sempre
- * dal JWT (mai da un id nel path/body): ciascuno vede e aggiorna solo se stesso.
- * <p>
- * Due superfici, di proposito:
- * <ul>
- *   <li><b>{@code /profile/me}</b> — <i>role-agnostic</i>: qualunque {@code AppUser} (membre, coach,
- *       admin) legge e scrive il proprio profilo, e la lettura espone il {@code role} derivato
- *       (contratto per il frontend). La scrittura e gateata {@code @CanWriteOwnProfile}: passano coach
- *       e admin (nessuno statut de suspension), non un membre suspendu.</li>
- *   <li><b>{@code /member/me}</b> — <i>membre-only</i>: preesistente, invariato. Un account non-Member
- *       (Coach/Admin) non possiede un «profilo membre» → 403 da {@code currentMember}. Non si riusa per
- *       il coach (romperebbe l'invariante {@code get/put_me_as_coach_is_forbidden}); la generalizzazione
- *       <b>aggiunge</b> {@code /profile/me} e lascia intatto {@code /member/me}.</li>
- * </ul>
- * La copia dei campi comuni vive in un solo helper ({@link #applyCommonFields}), condiviso dalle due
- * superfici per non duplicarla.
+ * Profilo dell'utente loggato (l'id viene sempre dal JWT).
+ * /profile/me: per tutti i ruoli, la lettura restituisce anche il ruolo. Un socio sospeso non può modificarlo.
+ * /member/me: solo per i soci (403 per coach e admin).
  */
 @RestController
 @CrossOrigin
@@ -57,24 +44,22 @@ public class ProfileController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    /** Copia i soli campi comuni modificabili. Unico punto: {@code /profile/me} e {@code /member/me}. */
+    /** Copia i campi modificabili, usato da /profile/me e /member/me. */
     private void applyCommonFields(AppUser user, UpdateProfileRequest request) {
-        // Si copiano SOLO i campi del DTO: email/isAdmin/stato/registrationDate/id/password non sono nel
-        // DTO -> intoccabili per costruzione (nessun rischio di tamper, password preservata).
+        // Copio solo i campi del DTO: email, ruolo, stato e password non si possono toccare da qui.
         user.setFirstName(request.firstName());
         user.setLastName(request.lastName());
         user.setPhoneNumber(request.phoneNumber());
         user.setPhoto(request.photo());
     }
 
-    // ==== /profile/me — role-agnostic (qualunque AppUser) ====
+    // --- /profile/me (tutti i ruoli) ---
 
     @GetMapping("/profile/me")
     public ProfileResponse getProfile(@AuthenticationPrincipal AppUserDetails principal) {
         return ProfileResponse.of(principal.getAppUser(), principal.getRole());
     }
 
-    // Coach e admin scrivono sempre il proprio profilo; un membre suspendu no: gate @CanWriteOwnProfile.
     @PutMapping("/profile/me")
     @CanWriteOwnProfile
     public ResponseEntity<Void> updateProfile(@RequestBody @Valid UpdateProfileRequest request,
@@ -86,10 +71,8 @@ public class ProfileController {
     }
 
     /**
-     * Cambio password generalizzato. Stessa logica di {@code /member/me/password}: {@code currentPassword}
-     * obbligatoria (rivalidazione che chiude la falla del token rubato), {@code matches} o 403 senza
-     * rivelare quale campo. <b>Nessun gate di stato</b> — dottrina «risorse del club» del 14: la password
-     * e credenziale dell'utente, la scrive anche un membre sospeso o un coach inattivo.
+     * Cambio password per tutti i ruoli. Serve la password attuale (se qualcuno ruba il token non basta);
+     * se è sbagliata -> 403 senza dire quale campo. Anche un utente sospeso può cambiarla.
      */
     @PostMapping("/profile/me/password")
     public ResponseEntity<Void> changeProfilePassword(@RequestBody @Valid ChangePasswordRequest request,
@@ -105,9 +88,9 @@ public class ProfileController {
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 
-    // ==== /member/me — membre-only, invariato (403 coach/admin, gate @IsActiveMember sul sospeso) ====
+    // --- /member/me (solo soci) ---
 
-    /** Il Member autenticato. Un account non-Member (Coach/Admin) non ha profilo membre: 403. */
+    /** Socio loggato. Coach e admin -> 403. */
     private Member currentMember(AppUserDetails principal) {
         AppUser appUser = principal.getAppUser();
         if (!(appUser instanceof Member member)) {
@@ -122,7 +105,7 @@ public class ProfileController {
         return currentMember(principal);
     }
 
-    // Un membre suspendu ne modifie pas son profil : gate @IsActiveMember -> 403.
+    // Un socio sospeso non può modificare il profilo.
     @PutMapping("/member/me")
     @IsActiveMember
     public ResponseEntity<Void> updateMyProfile(@RequestBody @Valid UpdateProfileRequest request,
@@ -134,27 +117,11 @@ public class ProfileController {
     }
 
     /**
-     * Cambio password self-service del membre. Scorporato da {@code PUT /member/me} di proposito: la
-     * {@code currentPassword} e la rivalidazione che impedisce a chi possiede il solo token (JWT
-     * rubato) di cambiare la password senza conoscere quella corrente, escludendo il proprietario.
-     * Se la corrente non combacia -> 403 <b>senza</b> rivelare quale campo e errato.
-     * <p>
-     * <b>Nessun gate {@code @IsActiveMember}</b> — a differenza di {@code PUT /member/me}. La regola di
-     * 12 non e «un sospeso non scrive» ma «un sospeso non scrive <b>risorse del club</b>»: le tre
-     * superfici gateate (cani, prenotazioni via {@code cancel}, profilo) sono tutte risorse del club.
-     * La password e credenziale <b>dell'utente</b>, categoria diversa — la categoria e la regola, non un
-     * buco nella regola. L'argomento decisivo: una sospensione puo essere la <b>conseguenza</b> di un
-     * account compromesso (un admin nota attivita anomala e sospende); col gate, la sanzione
-     * toglierebbe al legittimo proprietario l'unica azione che rimedia, peggiorando il problema che
-     * l'ha causata. Il gate non aggiungeva protezione, toglieva un rimedio: la sicurezza resta piena
-     * senza (autenticazione + {@code currentPassword} obbligatoria + {@code matches}). L'asimmetria lo
-     * conferma: un BANNED non arriva mai qui ({@code isEnabled=false} lo respinge al login), quindi la
-     * deroga vale solo per chi il sistema autentica ancora — cioe per chi ha ancora un account da
-     * proteggere. Un account non-Member (Coach/Admin) non ha profilo membre -> 403 da {@code currentMember};
-     * il cambio password generalizzato per gli altri ruoli vive su {@code /profile/me/password}.
-     * <p>
-     * Limite noto: i JWT sono stateless e non revocabili, quindi un token gia emesso resta valido
-     * fino alla scadenza anche dopo il cambio password (nessuna invalidazione lato server).
+     * Cambio password del socio. Serve la password attuale: con un token rubato non si può cambiare.
+     * Se non corrisponde -> 403 senza dire quale campo è sbagliato.
+     * Non c'è @IsActiveMember di proposito: un account sospeso magari è stato compromesso,
+     * e il proprietario deve comunque poter cambiare la password. Un utente BANNED non arriva qui (non può fare login).
+     * Limite: il JWT non si può revocare, un token già emesso resta valido fino alla scadenza.
      */
     @PostMapping("/member/me/password")
     public ResponseEntity<Void> changeMyPassword(@RequestBody @Valid ChangePasswordRequest request,

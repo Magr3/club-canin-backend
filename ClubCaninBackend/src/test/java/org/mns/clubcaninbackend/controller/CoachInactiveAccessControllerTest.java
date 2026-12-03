@@ -43,17 +43,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Canary sulla dottrina «risorse del club» applicata al coach <b>INACTIVE</b> (ticket 16). La regola:
- * un coach ritirato non tocca più le <b>risorse del club</b> (validare una competenza → 403, coperto da
- * {@code AcquiredSkillValidationControllerTest.inactive_coach_is_forbidden}), ma <b>legge</b> le proprie
- * séance e i propri partecipanti, <b>modifica</b> il proprio profilo e <b>usa la messaggeria</b> — canale
- * e persona, non risorsa del club (analogo del membre {@code SUSPENDED}).
- *
- * <p>Oggi queste quattro superfici lasciano passare l'INACTIVE <b>per omissione</b>: nessuna di esse
- * gatea sullo stato del coach, quindi il comportamento è corretto ma non <b>sorvegliato</b>. È la stessa
- * lezione del ticket 09 (invariante {@code default-view-inclusion}): una proprietà rispettata per default
- * non è garantita finché un test non fallisce se qualcuno la ribalta. Se domani si aggiungesse per zelo un
- * gate di stato su una di queste rotte, uno di questi test diventerebbe rosso.
+ * Un coach INACTIVE non può validare competenze (vedi AcquiredSkillValidationControllerTest),
+ * ma può ancora leggere le sue séance e i partecipanti, modificare il profilo e usare la messaggistica.
+ * Questi test controllano che resti così.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -81,7 +73,7 @@ class CoachInactiveAccessControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // coachA è INACTIVE: è il soggetto del canary. coachB resta ACTIVE (destinatario messaggeria).
+        // coach INACTIVE da testare; coachB resta ACTIVE (destinatario dei messaggi).
         Coach inactiveCoach = createCoach("coach-inactive@club.fr", CoachStatus.INACTIVE);
         inactiveCoachToken = login("coach-inactive@club.fr");
         activeCoach = createCoach("coach-active@club.fr", CoachStatus.ACTIVE);
@@ -100,7 +92,7 @@ class CoachInactiveAccessControllerTest {
         breed.setName("Berger");
         breedDao.save(breed);
 
-        // una séance animata dal coach INACTIVE, con un partecipante CONFIRMED (storico: resta sua)
+        // séance del coach INACTIVE con un partecipante CONFIRMED
         ownCourse = new Course();
         ownCourse.setDate(LocalDate.of(2026, 8, 3));
         ownCourse.setStartTime(LocalTime.of(9, 0));
@@ -160,7 +152,7 @@ class CoachInactiveAccessControllerTest {
 
     @Test
     void inactive_coach_sends_message() throws Exception {
-        // coach → altro coach: ammesso dalla matrice (MessagePolicy per ruolo, non per stato)
+        // coach -> altro coach: permesso
         mockMvc.perform(post("/messages")
                         .header("Authorization", "Bearer " + inactiveCoachToken)
                         .contentType(MediaType.APPLICATION_JSON)

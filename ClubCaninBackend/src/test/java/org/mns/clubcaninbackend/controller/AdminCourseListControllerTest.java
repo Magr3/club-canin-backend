@@ -46,12 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sulla vista di gestione dell'admin (GET /course/list, ticket 34): storico +
- * future in un colpo (a differenza del catalogo pubblico, solo-futuro), occupazione confirmedCount
- * (solo CONFIRMED), filtri status/coachId, ordinamento decrescente, projection dedicata senza
- * partecipanti/proprietari (RGPD) e gating (403 membre, 401 anonimo). Include un canary: il catalogo
- * pubblico resta invariato (solo future). Account creati via DAO + login (H2), come in
- * {@code CoachPlanningControllerTest}/{@code CatalogueControllerTest}.
+ * Test di GET /course/list (admin): séance passate e future, conteggio CONFIRMED, filtri,
+ * ordinamento decrescente, niente dati personali, 403 per un socio e 401 senza login.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -72,8 +68,7 @@ class AdminCourseListControllerTest {
     @Autowired ReservationDao reservationDao;
 
     private static final String PASSWORD = "password123";
-    // Date ancorate a today per distinguere passate/future in modo deterministico (no dipendenza dal
-    // vero "oggi"): il catalogo pubblico filtra su date >= today.
+    // Date relative a oggi, così il test non dipende dal giorno in cui gira.
     private static final LocalDate TODAY = LocalDate.now();
     private static final LocalDate PAST = TODAY.minusDays(30);
     private static final LocalDate FUTURE = TODAY.plusDays(30);
@@ -117,7 +112,7 @@ class AdminCourseListControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- successo: storico + future, forma, ordinamento ----
+    // ---- passate + future, ordinamento ----
 
     @Test
     void list_returns_past_and_future_seances_in_all_states() throws Exception {
@@ -132,12 +127,12 @@ class AdminCourseListControllerTest {
 
     @Test
     void list_is_ordered_by_date_time_descending() throws Exception {
-        // Create fuori ordine.
+        // Create in disordine apposta.
         Course past = createCourse(coachA, PAST, LocalTime.of(9, 0), 8, CourseStatus.COMPLETED);
         Course futureLate = createCourse(coachA, FUTURE, LocalTime.of(15, 0), 8, CourseStatus.OPEN);
         Course futureEarly = createCourse(coachA, FUTURE, LocalTime.of(9, 0), 8, CourseStatus.OPEN);
 
-        // Decrescente per data poi ora: future prima (ora piu tarda in cima), passata in fondo.
+        // Ordine decrescente per data e ora.
         getList(adminToken, "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(futureLate.getId()))
@@ -174,7 +169,7 @@ class AdminCourseListControllerTest {
         reserve(course, ReservationStatus.CONFIRMED);
         reserve(course, ReservationStatus.CANCELLED);
 
-        // 2 CONFIRMED ; le CANCELLED non occupano.
+        // 2 CONFIRMED; le CANCELLED non contano.
         getList(adminToken, "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].confirmedCount").value(2));
@@ -217,23 +212,20 @@ class AdminCourseListControllerTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
-    // ---- canary: il catalogo pubblico resta invariato (forma distinta), il mio endpoint non lo tocca ----
+    // ---- il catalogo pubblico non cambia ----
 
     @Test
     void public_catalogue_shape_is_unchanged_and_distinct_from_admin_list() throws Exception {
         Course future = createCourse(coachA, FUTURE, LocalTime.of(10, 0), 8, CourseStatus.OPEN);
         reserve(future, ReservationStatus.CONFIRMED);
 
-        // Catalogo pubblico (nessun token): resta 200 con la SUA forma «posti liberi» (freePlaces),
-        // non l'occupazione «occupati/max» dell'admin. Due superfici diverse sulla stessa risorsa.
-        // NB: il catalogo usa findAll() (nessun filtro data), quindi non e' la data a distinguere le
-        // due superfici, ma auth + forma dell'occupazione + filtri. Vedi nota di chiusura del 34.
+        // Il catalogo (senza token) restituisce freePlaces, non l'occupazione dell'admin.
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].freePlaces").value(7))
                 .andExpect(jsonPath("$[0].confirmedCount").doesNotExist());
 
-        // L'admin sulla stessa séance vede confirmedCount/maxParticipants, non freePlaces.
+        // L'admin sulla stessa séance vede confirmedCount/maxParticipants.
         getList(adminToken, "?coachId=" + coachA.getId())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].confirmedCount").value(1))
@@ -241,7 +233,7 @@ class AdminCourseListControllerTest {
                 .andExpect(jsonPath("$[0].freePlaces").doesNotExist());
     }
 
-    // ---- RGPD: niente partecipanti/proprietari/password ----
+    // ---- niente partecipanti, proprietari o password ----
 
     @Test
     void list_never_leaks_participants_or_owners() throws Exception {
@@ -258,7 +250,7 @@ class AdminCourseListControllerTest {
                 .andExpect(content().string(not(containsString("member@club.fr"))));
     }
 
-    // ---- gating ----
+    // ---- permessi ----
 
     @Test
     void member_on_list_is_forbidden() throws Exception {

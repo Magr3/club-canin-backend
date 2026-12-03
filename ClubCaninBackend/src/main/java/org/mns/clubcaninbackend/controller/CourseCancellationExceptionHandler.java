@@ -6,12 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link CourseCancellationException} (rifiuto della regola di annullamento a cascata di una
- * seance) nella risposta HTTP: lo status della regola (409 seance gia passata) e un body
- * {@code {message}} col testo del caso, coerente con
- * {@code CoachLifecycleExceptionHandler}/{@code BookingExceptionHandler}.
- */
+/** Trasforma una CourseCancellationException in 409 con il messaggio del caso. */
 @RestControllerAdvice
 public class CourseCancellationExceptionHandler {
 

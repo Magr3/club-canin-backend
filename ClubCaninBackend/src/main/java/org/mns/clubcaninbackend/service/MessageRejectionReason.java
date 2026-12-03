@@ -3,12 +3,8 @@ package org.mns.clubcaninbackend.service;
 import org.springframework.http.HttpStatus;
 
 /**
- * I motivi di rifiuto della messaggistica (stile {@link BookingRejectionReason}: status HTTP +
- * messaggio FR mostrato tale e quale). Entrambi 403.
- *
- * <p><b>Anti-IDOR:</b> {@code RECIPIENT_NOT_ALLOWED} e' volutamente <b>unico</b> per Membre↔Membre,
- * membre→admin non canonico, self e destinatario inesistente: non rivela quale dei casi si e'
- * verificato (ne' l'esistenza del 2° admin o di un utente).
+ * Motivi di rifiuto della messaggistica (tutti 403).
+ * RECIPIENT_NOT_ALLOWED è lo stesso per tutti i casi, così non si capisce se un utente esiste.
  */
 public enum MessageRejectionReason {
 

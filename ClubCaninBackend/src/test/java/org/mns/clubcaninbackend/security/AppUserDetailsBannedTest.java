@@ -6,10 +6,7 @@ import org.mns.clubcaninbackend.model.MemberStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Ticket 11 — unit puro: il predicato di dominio vive sull'entita (Member.isBanned) e il wrapper
- * AppUserDetails.isEnabled() ne e il solo riflesso. Nessun contesto Spring.
- */
+/** Test unitario: isEnabled() di AppUserDetails segue Member.isBanned(). */
 class AppUserDetailsBannedTest {
 
     private Member memberWith(MemberStatus status) {

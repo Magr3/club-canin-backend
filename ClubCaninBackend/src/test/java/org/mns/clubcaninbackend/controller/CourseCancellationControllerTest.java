@@ -47,14 +47,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione della <b>cascata di annullamento séance</b> (ticket 30), duale lato séance
- * della cascata di sospensione del 15: portando una {@code Course} a {@code CANCELLED} via
- * {@code PUT /course/{id}} (l'unico punto di transizione), tutte le sue prenotazioni {@code CONFIRMED}
- * passano a {@code CANCELLED} nella stessa transazione e il body 200 riporta quante — {@code freePlaces}
- * si aggiorna da se (conta solo le CONFIRMED). Verifica anche la guardia sulla transizione (re-PUT
- * idempotente, update non-di-stato = 0), la guardia sulla data (séance passata → 409, oggi incluso
- * ancora annullabile) e il canary sulla forma della risposta. Dati creati via DAO nel profilo test
- * (H2); token admin emesso via login, come negli altri test controller.
+ * Test sull'annullamento di una séance con PUT /course/{id}: le prenotazioni CONFIRMED passano a CANCELLED
+ * nella stessa transazione e la risposta dice quante. Casi: secondo PUT, modifica senza cambio di stato,
+ * séance di oggi (annullabile), séance passata (409).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,7 +121,7 @@ class CourseCancellationControllerTest {
         memberDao.save(owner);
     }
 
-    // ---- test-firma: 3 CONFIRMED + 1 CANCELLED → 3 annullate, catalogo svuotato ----
+    // ---- 3 CONFIRMED + 1 CANCELLED -> 3 annullate ----
 
     @Test
     void cancelling_a_seance_cancels_all_confirmed_and_leaves_already_cancelled_untouched() throws Exception {
@@ -140,7 +135,7 @@ class CourseCancellationControllerTest {
         reserve(course, d3, ReservationStatus.CONFIRMED);
         reserve(course, d4, ReservationStatus.CANCELLED);
 
-        // Body 200: le 3 CONFIRMED annullate; la gia-CANCELLED non conta.
+        // La prenotazione già CANCELLED non viene contata.
         assertThat(cancel(course)).isEqualTo(3);
 
         assertThat(statusOf(course, d1)).isEqualTo(ReservationStatus.CANCELLED);
@@ -148,13 +143,13 @@ class CourseCancellationControllerTest {
         assertThat(statusOf(course, d3)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(course, d4)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // freePlaces: séance senza iscritti attivi (8 su 8), conteggio corretto da se.
+        // Il catalogo torna a 8 posti liberi su 8.
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(freePlaces(course).value(8));
     }
 
-    // ---- idempotenza: re-PUT su séance gia CANCELLED = 0 ----
+    // ---- secondo PUT su una séance già annullata = 0 ----
 
     @Test
     void re_cancelling_an_already_cancelled_seance_is_idempotent_no_op() throws Exception {
@@ -165,12 +160,11 @@ class CourseCancellationControllerTest {
         assertThat(cancel(course)).isEqualTo(1);
         assertThat(statusOf(course, dog)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // Secondo PUT CANCELLED: previousStatus == CANCELLED → transizione non scatta → 0.
         assertThat(cancel(course)).isZero();
         assertThat(statusOf(course, dog)).isEqualTo(ReservationStatus.CANCELLED);
     }
 
-    // ---- update non-di-stato: nessuna prenotazione toccata ----
+    // ---- modifica senza cambio di stato ----
 
     @Test
     void non_status_update_touches_no_reservation() throws Exception {
@@ -178,7 +172,7 @@ class CourseCancellationControllerTest {
         Dog dog = createDog();
         reserve(course, dog, ReservationStatus.CONFIRMED);
 
-        // Riprogrammazione (nuova data) mantenendo OPEN: 200, 0 annullate, prenotazione intatta.
+        // Cambio solo la data: 200, 0 annullate.
         putCourse(course.getId(), "OPEN", LocalDate.now().plusDays(15))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.courseStatus").value("OPEN"))
@@ -187,7 +181,7 @@ class CourseCancellationControllerTest {
         assertThat(statusOf(course, dog)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- boundary data: oggi ancora annullabile ----
+    // ---- la séance di oggi si può annullare ----
 
     @Test
     void cancelling_a_seance_of_today_is_allowed_and_cascades() throws Exception {
@@ -195,12 +189,11 @@ class CourseCancellationControllerTest {
         Dog dog = createDog();
         reserve(today, dog, ReservationStatus.CONFIRMED);
 
-        // Oggi incluso nel confine "non ancora consumata" (come il 15): annullamento consentito.
         assertThat(cancel(today)).isEqualTo(1);
         assertThat(statusOf(today, dog)).isEqualTo(ReservationStatus.CANCELLED);
     }
 
-    // ---- guardia data: séance passata → 409, nulla cambiato ----
+    // ---- séance passata -> 409 ----
 
     @Test
     void cancelling_a_past_seance_is_rejected_409_and_changes_nothing() throws Exception {
@@ -212,13 +205,13 @@ class CourseCancellationControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(containsString("déjà passée")));
 
-        // Rifiuto prima di persistere: lo stato resta OPEN e la prenotazione resta CONFIRMED.
+        // Niente è cambiato: séance OPEN e prenotazione CONFIRMED.
         assertThat(courseDao.findById(past.getId()).orElseThrow().getCourseStatus())
                 .isEqualTo(CourseStatus.OPEN);
         assertThat(statusOf(past, dog)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- guardia data: la data persistita e autorevole, non quella del body ----
+    // ---- conta la data salvata, non quella del body ----
 
     @Test
     void cancelling_a_past_seance_rescheduled_forward_in_the_same_put_is_still_rejected_409() throws Exception {
@@ -226,8 +219,7 @@ class CourseCancellationControllerTest {
         Dog dog = createDog();
         reserve(past, dog, ReservationStatus.CONFIRMED);
 
-        // Il body sposta la data in avanti E annulla: il «gia passata» si valuta sulla data PERSISTITA
-        // (ieri), non su quella inviata (domani) → 409. Un admin non puo lavare la storia cosi.
+        // Il body sposta la data a domani e annulla: si guarda la data nel DB (ieri) -> 409.
         putCourse(past.getId(), "CANCELLED", LocalDate.now().plusDays(1))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(containsString("déjà passée")));
@@ -237,7 +229,7 @@ class CourseCancellationControllerTest {
         assertThat(statusOf(past, dog)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- COMPLETED → CANCELLED su séance futura: la cascata scatta (transizione, non stato) ----
+    // ---- COMPLETED -> CANCELLED su séance futura: le prenotazioni vengono annullate ----
 
     @Test
     void cancelling_a_completed_future_seance_cascades() throws Exception {
@@ -245,12 +237,11 @@ class CourseCancellationControllerTest {
         Dog dog = createDog();
         reserve(course, dog, ReservationStatus.CONFIRMED);
 
-        // previousStatus COMPLETED != CANCELLED e data futura: la regola d'innesco vale anche da COMPLETED.
         assertThat(cancel(course)).isEqualTo(1);
         assertThat(statusOf(course, dog)).isEqualTo(ReservationStatus.CANCELLED);
     }
 
-    // ---- canary: il body 200 non trapela il grafo Course ----
+    // ---- la risposta non contiene l'entità Course ----
 
     @Test
     void update_response_exposes_only_id_status_and_count_not_course_graph() throws Exception {
@@ -262,19 +253,13 @@ class CourseCancellationControllerTest {
                 .andExpect(jsonPath("$.id").value(course.getId()))
                 .andExpect(jsonPath("$.courseStatus").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelledReservations").value(1))
-                // Nessun campo del grafo Course: niente coach/prenotazioni/tipo/orari.
                 .andExpect(jsonPath("$.coach").doesNotExist())
                 .andExpect(jsonPath("$.reservations").doesNotExist())
                 .andExpect(jsonPath("$.courseType").doesNotExist())
                 .andExpect(jsonPath("$.maxParticipants").doesNotExist());
     }
 
-    // ---- helper ----
-
-    /**
-     * Esegue il {@code PUT /course/{id}} verso {@code CANCELLED} (mantenendo la data della séance) e
-     * ritorna il conteggio delle prenotazioni annullate letto dal body 200.
-     */
+/** PUT /course/{id} con stato CANCELLED; restituisce il numero di prenotazioni annullate. */
     private int cancel(Course course) throws Exception {
         MvcResult result = putCourse(course.getId(), "CANCELLED", course.getDate())
                 .andExpect(status().isOk())

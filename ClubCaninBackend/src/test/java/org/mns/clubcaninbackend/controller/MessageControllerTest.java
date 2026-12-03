@@ -50,10 +50,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sull'HTTP boundary della messaggistica a rubrica: matrice destinatari
- * (rifiuti + canonicita' admin), rubrica del coach ristretta ai propri membres (RGPD),
- * scoping/anti-IDOR (thread altrui 403, inesistente 404, senza token 401) e il flusso
- * {@code hasNew}. Dati creati via register/login (membres) + DAO (coach/admin/corsi), profilo H2.
+ * Test della messaggistica: chi può scrivere a chi, rubrica del coach limitata ai suoi allievi,
+ * conversazioni di altri (403), inesistenti (404), senza token (401), e il flag hasNew.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -112,8 +110,8 @@ class MessageControllerTest {
     void member_contacts_show_coach_and_single_administration_never_other_members() throws Exception {
         mockMvc.perform(get("/contacts").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.role=='MEMBER')]").isEmpty())          // mai altri membres
-                .andExpect(jsonPath("$[?(@.role=='ADMIN')]", hasSize(1)))          // una sola Administration
+                .andExpect(jsonPath("$[?(@.role=='MEMBER')]").isEmpty())          // nessun altro socio
+                .andExpect(jsonPath("$[?(@.role=='ADMIN')]", hasSize(1)))          // una sola voce Administration
                 .andExpect(jsonPath("$[?(@.role=='ADMIN')].displayName",
                         hasItem("Club Canin (Administration)")))
                 .andExpect(jsonPath("$[?(@.role=='COACH')].displayName", hasItem("Sophie Martin")));
@@ -121,7 +119,7 @@ class MessageControllerTest {
 
     @Test
     void first_message_to_coach_creates_thread_then_reuses_it() throws Exception {
-        // A2: il primo messaggio materializza il thread e ritorna { threadId, message } con 201.
+        // Il primo messaggio crea la conversazione: 201 con threadId e messaggio.
         MvcResult first = sendToRecipient(tokenMemberA, coach.getId(), "Bonjour")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.threadId").exists())
@@ -132,7 +130,7 @@ class MessageControllerTest {
         int threadId = objectMapper.readTree(first.getResponse().getContentAsString())
                 .get("threadId").asInt();
 
-        // Un secondo POST /messages alla stessa persona riusa lo stesso thread (get-or-create), sempre 201.
+        // Un secondo POST /messages alla stessa persona usa la stessa conversazione.
         sendToRecipient(tokenMemberA, coach.getId(), "Rebonjour")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.threadId").value(threadId));
@@ -144,7 +142,7 @@ class MessageControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Vous ne pouvez pas contacter ce destinataire."));
 
-        // A2: nessun thread materializzato quando l'apertura e' rifiutata.
+        // Se l'invio è rifiutato non viene creata nessuna conversazione.
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
@@ -178,13 +176,10 @@ class MessageControllerTest {
 
     @Test
     void suspended_member_can_still_message_the_administration() throws Exception {
-        // Eccezione unica del ticket 12: la messaggeria NON e' gateata (ne POST /messages, ne
-        // POST /thread/{id}/message). E' l'unico canale verso l'amministrazione — un suspendu deve
-        // poter contestare la sanzione / chiedere come rientrare.
+        // Un socio sospeso può comunque scrivere all'amministrazione (per esempio per contestare la sospensione).
         memberA.setMemberStatus(MemberStatus.SUSPENDED);
         memberDao.save(memberA);
 
-        // Primo messaggio (POST /messages): apre il thread verso l'Administration -> 201.
         MvcResult first = sendToRecipient(tokenMemberA, canonicalAdmin.getId(),
                         "Bonjour, je conteste ma suspension.")
                 .andExpect(status().isCreated())
@@ -193,17 +188,16 @@ class MessageControllerTest {
         int threadId = objectMapper.readTree(first.getResponse().getContentAsString())
                 .get("threadId").asInt();
 
-        // Risposta nel thread (POST /thread/{id}/message): anch'essa consentita al sospeso -> 201.
         sendMessage(tokenMemberA, threadId, "Merci de me repondre.")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.content").value("Merci de me repondre."));
     }
 
-    // ---- B1: scoping coach in apertura, ma risposta libera (pre-inscription) ----
+    // ---- un coach scrive solo ai suoi allievi, ma può rispondere a tutti ----
 
     @Test
     void coach_can_open_with_own_pupil_but_not_with_a_stranger() throws Exception {
-        enrol(memberA, coach, ReservationStatus.CONFIRMED); // memberA allievo del coach; memberB no.
+        enrol(memberA, coach, ReservationStatus.CONFIRMED); // memberA è allievo del coach, memberB no
 
         sendToRecipient(tokenCoach, memberA.getId(), "Bonjour, rendez-vous demain.")
                 .andExpect(status().isCreated());
@@ -214,19 +208,17 @@ class MessageControllerTest {
 
     @Test
     void coach_replies_in_thread_opened_by_a_non_pupil() throws Exception {
-        // Pre-inscription: memberB (non allievo) contatta il coach; il coach risponde comunque
-        // (evaluateAccess, non evaluateStart: B1 non tocca la risposta).
+        // memberB (non allievo) scrive al coach: il coach può rispondergli.
         int threadId = openThreadId(tokenMemberB, coach.getId());
         sendMessage(tokenCoach, threadId, "Bien sûr, venez à l'essai.")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mine").value(true));
     }
 
-    // ---- rubrica coach ristretta (RGPD) ----
+    // ---- rubrica del coach: solo i suoi allievi ----
 
     @Test
     void coach_contacts_restricted_to_own_course_members() throws Exception {
-        // memberA e' iscritto (CONFIRMED) a un corso del coach; memberB no.
         enrol(memberA, coach, ReservationStatus.CONFIRMED);
 
         mockMvc.perform(get("/contacts").header("Authorization", "Bearer " + tokenCoach))
@@ -237,7 +229,7 @@ class MessageControllerTest {
 
     @Test
     void coach_contacts_exclude_cancelled_enrolment() throws Exception {
-        // L'unica prenotazione di memberB al corso del coach e' CANCELLED: escluso dalla rubrica.
+        // memberB ha solo una prenotazione CANCELLED: non è in rubrica.
         enrol(memberB, coach, ReservationStatus.CANCELLED);
 
         mockMvc.perform(get("/contacts").header("Authorization", "Bearer " + tokenCoach))
@@ -245,7 +237,7 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$[?(@.displayName=='Paul Petit')]").isEmpty());
     }
 
-    // ---- scoping / anti-IDOR ----
+    // ---- accesso alle conversazioni (anti-IDOR) ----
 
     @Test
     void other_users_thread_is_forbidden() throws Exception {
@@ -292,17 +284,17 @@ class MessageControllerTest {
 
     @Test
     void hasNew_flow_reflects_reads_and_ownership() throws Exception {
-        // openThreadId invia gia' un primo messaggio di memberA ("Bonjour"): thread letto per lui.
+        // openThreadId manda già un primo messaggio di memberA.
         int threadId = openThreadId(tokenMemberA, coach.getId());
 
-        // Il coach scrive: per memberA il thread ha novita', l'ultimo messaggio non e' suo.
+        // Il coach risponde: per memberA c'è un messaggio nuovo.
         sendMessage(tokenCoach, threadId, "À 10h devant le club.").andExpect(status().isCreated());
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].hasNew").value(true))
                 .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
 
-        // memberA apre il thread: novita' azzerata; il suo "Bonjour" e' mine, la risposta del coach no.
+        // memberA apre la conversazione: hasNew torna false.
         mockMvc.perform(get("/thread/" + threadId).header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasNew").value(false))
@@ -314,7 +306,7 @@ class MessageControllerTest {
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(jsonPath("$[0].hasNew").value(false));
 
-        // memberA risponde: ora l'ultimo messaggio e' suo, nessuna novita' per se stesso.
+        // memberA risponde: l'ultimo messaggio è suo, niente di nuovo per lui.
         sendMessage(tokenMemberA, threadId, "Merci !").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mine").value(true));
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
@@ -324,10 +316,8 @@ class MessageControllerTest {
 
     @Test
     void hasNew_and_order_survive_two_messages_at_the_very_same_instant() throws Exception {
-        // Il difetto che ha reso flaky il test qui sopra: chi invia e' segnato letto fino al PROPRIO
-        // messaggio, quindi su un timestamp lo stesso valore doveva valere «letto» per il mittente e
-        // «non letto» per il destinatario. Con l'orologio a ~0,5 ms la collisione capita davvero, ma a
-        // caso; qui la si forza, cosi il rientro a un ordinamento per sentAt fa rosso subito.
+        // Messaggi con lo stesso timestamp: prima il test qui sopra falliva a caso.
+        // Qui forzo lo stesso istante per controllare che si usi l'id e non sentAt.
         int threadId = openThreadId(tokenMemberA, coach.getId());          // messaggio 1, di memberA
         sendMessage(tokenCoach, threadId, "À 10h devant le club.")         // messaggio 2, del coach
                 .andExpect(status().isCreated());
@@ -341,22 +331,20 @@ class MessageControllerTest {
         thread.setLastMessageAt(sameInstant);
         threadDao.save(thread);
 
-        // L'ultima lettura di memberA e il messaggio del coach ora coincidono nell'istante: resta nuovo.
+        // Stesso istante della lettura, ma il messaggio del coach resta nuovo.
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].hasNew").value(true))
                 .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
 
-        // E il fil resta nell'ordine d'invio, che a parita' di sentAt sarebbe indefinito.
-        // Questa GET segna anche letto fino al messaggio 2.
+        // I messaggi restano in ordine di invio. Questa GET segna come letto fino al messaggio 2.
         mockMvc.perform(get("/thread/" + threadId).header("Authorization", "Bearer " + tokenMemberA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.messages", hasSize(2)))
                 .andExpect(jsonPath("$.messages[0].senderName").value("Jean Dupont"))
                 .andExpect(jsonPath("$.messages[1].senderName").value("Sophie Martin"));
 
-        // Il caso che veniva inghiottito: un messaggio che arriva nello STESSO istante della lettura
-        // appena fatta. Su un timestamp sarebbe «gia' letto» e non verrebbe segnalato mai piu'.
+        // Un messaggio arrivato nello stesso istante della lettura deve risultare nuovo.
         sendMessage(tokenCoach, threadId, "Changement : 10h30.").andExpect(status().isCreated());
         MessageThread afterRead = threadDao.findById(threadId).orElseThrow();
         messageDao.findByThreadOrderByIdAsc(afterRead).forEach(message -> {
@@ -371,9 +359,7 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$[0].lastMessageFromMe").value(false));
     }
 
-    // ---- helper ----
-
-    /** Primo messaggio verso un destinatario ({@code POST /messages}, A2): get-or-create + salvataggio. */
+/** POST /messages (primo messaggio). */
     private ResultActions sendToRecipient(String token, int recipientId, String content) throws Exception {
         return mockMvc.perform(post("/messages")
                 .header("Authorization", "Bearer " + token)
@@ -383,7 +369,7 @@ class MessageControllerTest {
 
     private record NewBody(Integer recipientId, String content) {}
 
-    /** Apre una conversazione con un primo messaggio e restituisce il {@code threadId} creato. */
+    /** Apre una conversazione con un primo messaggio e restituisce il threadId. */
     private int openThreadId(String token, int recipientId) throws Exception {
         MvcResult result = sendToRecipient(token, recipientId, "Bonjour").andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("threadId").asInt();
@@ -430,7 +416,7 @@ class MessageControllerTest {
         return appUserDao.save(admin);
     }
 
-    /** Iscrive {@code member} (con un cane) a un corso del {@code coach}, con lo stato dato. */
+    /** Iscrive un cane di member a un corso del coach, con lo stato dato. */
     private void enrol(Member member, Coach courseCoach, ReservationStatus status) {
         Breed breed = new Breed();
         breed.setName("Labrador");

@@ -16,19 +16,14 @@ import java.util.Date;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Regressione sul JwtFilter: un token invalido (header malformato, firma errata, scaduto) deve dare
- * 401 e MAI 500 sul percorso HTTP reale. Guardia che il gate isEnabled() nel filtro non trasformi un
- * token invalido in un 500. Endpoint protetto: GET /reservation.
- */
+/** Un token non valido (header sbagliato, firma sbagliata, scaduto) deve dare 401 e mai 500. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class JwtFilterInvalidTokenTest {
 
-    // stesso secret del profilo test (application-test.properties)
     private static final String SECRET = "test-secret-0123456789-0123456789-0123456789-abcdef";
-    // secret DIVERSO, per firmare un token con chiave sbagliata (>= 256 bit)
+    // secret diverso, per firmare un token con la chiave sbagliata
     private static final String OTHER = "altro-secret-9876543210-9876543210-9876543210-fedcba";
 
     @Autowired

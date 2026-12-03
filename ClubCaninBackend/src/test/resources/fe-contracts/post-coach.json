@@ -1,7 +1,5 @@
-// SOURCE: maquette 06 (admin/coachs/formulaire) + Contratto API del 37e (POST /coach).
-// Il service Angular dedicato NON esiste ancora (37e a venire): questo e' il payload che quel form
-// invera'. VINCOLANTE: quando il 37e introduce il service, allinea questo file al payload reale.
-// status/isAdmin/registrationDate NON sono qui: server-owned (status=ACTIVE, registrationDate via @PrePersist).
+// Body inviato dal form admin dei coach (POST /coach). Se cambia il service, aggiorna questo file.
+// Niente status/isAdmin/registrationDate: li mette il server.
 {
   "firstName": "Paul",
   "lastName": "Durand",

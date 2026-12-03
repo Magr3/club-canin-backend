@@ -9,14 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Proiezione della <b>scheda séance del coach</b> ({@code GET /course/{id}/participants}, casi d'uso
- * C3/C4): un piccolo header ({@code id, date, courseType, confirmedCount/maxParticipants}) e la
- * lista dei partecipanti {@code CONFIRMED} (una CANCELLED ha liberato il posto: non è più un
- * inscritto — coerente col conteggio di catalogo/planning). Projection dedicata, costruita apposta:
- * mai le entità {@code Course}/{@code Dog}/{@code Member} nude. Vedi {@link ParticipantView} per la
- * minimizzazione a finalità dichiarata del singolo partecipante (RGPD).
- */
+/** Scheda séance del coach: intestazione + partecipanti CONFIRMED. */
 public record SeanceParticipantsView(
         Integer id,
         LocalDate date,
@@ -26,16 +19,9 @@ public record SeanceParticipantsView(
         List<ParticipantView> participants
 ) {
 
-    /** Del {@code courseType} bastano {@code id} e {@code name} (etichetta della séance). */
     public record CourseTypeSummary(Integer id, String name) {}
 
-    /**
-     * Mappa la séance e le sue prenotazioni CONFIRMED (con cane+proprietario+razza già caricati)
-     * in header + lista partecipanti. {@code skillsByDog} = competenze acquisite dei cani coinvolti,
-     * da UNA query aggregata (no N+1), raggruppate per id-cane; un cane senza competenze non è
-     * nella mappa (default lista vuota). {@code confirmedCount} = numero di partecipanti (sono tutti
-     * CONFIRMED per costruzione della query).
-     */
+    /** skillsByDog arriva da una sola query; un cane senza competenze non è nella mappa (lista vuota). */
     public static SeanceParticipantsView of(Course course, List<Reservation> confirmed,
                                             Map<Integer, List<AcquiredSkill>> skillsByDog) {
         CourseType type = course.getCourseType();

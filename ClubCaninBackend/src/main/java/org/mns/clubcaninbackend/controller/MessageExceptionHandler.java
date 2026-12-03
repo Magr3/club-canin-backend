@@ -7,11 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link MessageException} (rifiuto della regola d'accesso della messaggistica) nella
- * risposta HTTP: lo status del motivo (403) e un body {@code {message}} col testo FR specifico,
- * mostrato tale e quale all'utente. Stesso pattern di {@code BookingExceptionHandler}.
- */
+/** Trasforma una MessageException in 403 con il messaggio in francese. */
 @RestControllerAdvice
 public class MessageExceptionHandler {
 

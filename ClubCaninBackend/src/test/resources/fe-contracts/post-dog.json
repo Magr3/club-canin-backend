@@ -1,7 +1,6 @@
-// SOURCE: club-canin-frontend/src/app/core/dog.service.ts -> DogPayload (POST /dog, create)
-// VINCOLANTE: se cambi DogPayload nel service Angular, aggiorna QUESTO file.
-// owner NON e' inviato dal FE: il server lo ricava dal JWT (mai dal body). medicalNotes e' opzionale (omesso qui).
-// {{breedId}} e' un riferimento a dato seed del test.
+// Body inviato da dog.service.ts -> DogPayload (POST /dog). Se cambia il service, aggiorna questo file.
+// Niente owner: viene dal JWT. medicalNotes è opzionale.
+// {{breedId}} viene sostituito dal test.
 {
   "name": "Rex",
   "sex": "MALE",

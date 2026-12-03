@@ -6,12 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link CoachLifecycleException} (rifiuto di una regola del ciclo di vita del coach) nella
- * risposta HTTP: lo status della regola (409 disattivazione con seance a venir / 422 coach INACTIVE
- * non assegnabile) e un body {@code {message}} col testo del caso, coerente con
- * {@code BookingExceptionHandler}/{@code DataIntegrityExceptionHandler}.
- */
+/** Trasforma una CoachLifecycleException in risposta HTTP (409 o 422) con il messaggio del caso. */
 @RestControllerAdvice
 public class CoachLifecycleExceptionHandler {
 

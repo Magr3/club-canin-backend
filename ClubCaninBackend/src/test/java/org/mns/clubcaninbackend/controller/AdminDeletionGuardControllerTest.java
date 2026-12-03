@@ -23,10 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Guard "last admin" su {@code DELETE /user/{id}} (chiamante gia' ADMIN via @IsAdmin). Due invarianti:
- * l'admin canonico (contatto messaggistica) e' inamovibile, e non si scende mai sotto un admin. In
- * entrambi i casi 409 con messaggio distinto; ripristino solo via runbook DB, mai backdoor applicativa.
- * Profilo test (H2, seed off): la canonical-admin-email resta il default {@code admin@club.fr}.
+ * DELETE /user/{id}: non si può eliminare l'admin principale né l'ultimo admin (409).
+ * Nel profilo test l'admin principale è admin@club.fr.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -44,7 +42,7 @@ class AdminDeletionGuardControllerTest {
 
     @Test
     void deleting_the_canonical_admin_is_rejected_with_409() throws Exception {
-        // Canonico + un secondo admin: cosi' non e' anche l'ultimo -> deve scattare il guard canonico.
+        // Admin principale + un secondo admin: deve scattare il controllo sull'admin principale.
         int canonicalId = createAdmin(CANONICAL_EMAIL);
         createAdmin("admin2@club.fr");
         String adminToken = login(CANONICAL_EMAIL);
@@ -57,7 +55,7 @@ class AdminDeletionGuardControllerTest {
 
     @Test
     void deleting_the_last_admin_is_rejected_with_409() throws Exception {
-        // Unico admin, non canonico: il guard canonico non si applica -> deve scattare il guard last-admin.
+        // Un solo admin, non principale: deve scattare il controllo sull'ultimo admin.
         int lastAdminId = createAdmin("boss@club.fr");
         String adminToken = login("boss@club.fr");
 
@@ -69,7 +67,7 @@ class AdminDeletionGuardControllerTest {
 
     @Test
     void deleting_a_non_canonical_admin_with_others_present_is_allowed() throws Exception {
-        // Due admin, ne cancello uno non canonico: entrambi i guard passano -> 204.
+        // Due admin, elimino quello non principale: 204.
         createAdmin(CANONICAL_EMAIL);
         int adjointId = createAdmin("adjoint@club.fr");
         String adminToken = login(CANONICAL_EMAIL);

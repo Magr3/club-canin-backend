@@ -15,15 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 
-/**
- * Feed dati dei <b>KPI</b> del dashboard admin (maquette {@code 01_dashboard_admin}, ticket 36).
- * Ogni contatore è calcolato con una <b>query aggregata</b> ({@code COUNT}/{@code SUM} a livello DB),
- * <b>mai</b> caricando liste: gli stessi contatori erano stati rimossi nell'hardening 02 perché
- * facevano {@code findAll().size()}. Qui sono rifatti «contando senza caricare».
- *
- * <p>Solo i 5 KPI con una regola di dominio dietro (vedi {@link AdminStats}); gli «alert» e l'«activité
- * récente» della maquette non hanno backend rappresentabile e restano fuori (non si inventano regole).
- */
+/** KPI della dashboard admin. Ogni numero è una query di conteggio (COUNT/SUM), mai una lista caricata in memoria. */
 @RestController
 @CrossOrigin
 public class AdminStatsController {
@@ -43,12 +35,8 @@ public class AdminStatsController {
     }
 
     /**
-     * I 5 KPI del dashboard admin, ciascuno da una query aggregata dedicata. {@code seancesSemaine}
-     * usa i confini della <b>settimana ISO</b> corrente (lunedì→domenica) — consuntivo di calendario,
-     * i giorni già passati della settimana sono inclusi, le séance {@code CANCELLED} escluse (non hanno
-     * luogo). {@code tauxRemplissage} è la frazione
-     * {@code 0..1} di riempimento sulle séance future {@code OPEN}; denominatore 0 → {@code 0} (nessuna
-     * divisione per zero). Il FE (37b) formatta i valori (percentuale, etichette).
+     * seancesSemaine: settimana ISO corrente (lun-dom), séance annullate escluse.
+     * tauxRemplissage: riempimento tra 0 e 1 delle séance future OPEN (0 se non ce ne sono, così niente divisione per zero).
      */
     @GetMapping("/admin/stats")
     @IsAdmin

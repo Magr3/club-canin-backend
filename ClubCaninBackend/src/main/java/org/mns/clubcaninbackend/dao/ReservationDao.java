@@ -12,10 +12,7 @@ import java.util.List;
 
 public interface ReservationDao extends JpaRepository<Reservation, Reservation.Key> {
 
-    /**
-     * Conta le prenotazioni CONFIRMED per corso in una sola query aggregata (no N+1):
-     * base per calcolare i posti liberi del catalogo. I corsi senza CONFIRMED non compaiono.
-     */
+    /** Prenotazioni CONFIRMED per corso in una sola query (per i posti liberi). */
     @Query("""
             SELECT r.course.id AS courseId, COUNT(r) AS confirmedCount
             FROM Reservation r
@@ -24,10 +21,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     List<CourseConfirmedCount> countConfirmedByCourse();
 
-    /**
-     * Conta le prenotazioni in un dato stato per un singolo corso. Chiamata sotto lock
-     * pessimistico sul corso per decidere i posti disponibili senza rischio di overbooking.
-     */
+    /** Chiamata mentre il corso è bloccato dal lock, così il numero di posti non cambia nel frattempo. */
     @Query("""
             SELECT COUNT(r) FROM Reservation r
             WHERE r.course.id = :courseId AND r.reservationStatus = :status
@@ -35,10 +29,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     long countByCourseAndStatus(@Param("courseId") Integer courseId,
                                 @Param("status") ReservationStatus status);
 
-    /**
-     * Le prenotazioni del proprietario (dal token) — <b>tutti gli stati</b> (CONFIRMED/CANCELLED),
-     * ordinate per data/ora del corso. Base per recap (05b), lista di annullamento (06b), dashboard (07).
-     */
+    /** Tutte le prenotazioni di un socio, ordinate per data del corso. */
     @Query("""
             SELECT r FROM Reservation r
             WHERE r.dog.owner.id = :ownerId
@@ -46,11 +37,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     List<Reservation> findByOwner(@Param("ownerId") Integer ownerId);
 
-    /**
-     * Le sole prossime prenotazioni del proprietario per il dashboard (07a): future
-     * ({@code course.date >= today}) e <b>CONFIRMED</b>, ordinate per data/ora crescente.
-     * Sottoinsieme filtrato di {@link #findByOwner}: le annullate e le passate non compaiono.
-     */
+    /** Prossime prenotazioni CONFIRMED di un socio, per la dashboard. */
     @Query("""
             SELECT r FROM Reservation r
             WHERE r.dog.owner.id = :ownerId
@@ -62,10 +49,8 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
                                           @Param("today") LocalDate today);
 
     /**
-     * I <b>membres dei corsi di un coach</b>: i proprietari (distinti) dei cani iscritti — con
-     * prenotazione <b>non annullata</b> — ai corsi tenuti dal coach. Base della rubrica del coach,
-     * ristretta per <b>minimisation des donnees (RGPD)</b>: un coach contatta i propri allievi,
-     * non l'intero club. Le prenotazioni {@code CANCELLED} non contano (l'allievo se n'e' andato).
+     * Soci che hanno almeno un cane iscritto (non annullato) ai corsi del coach.
+     * Un coach può scrivere solo ai suoi allievi, non a tutto il club.
      */
     @Query("""
             SELECT DISTINCT r.dog.owner FROM Reservation r
@@ -75,11 +60,8 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Member> findDistinctOwnersByCoach(@Param("coachId") Integer coachId);
 
     /**
-     * Vero se il cane {@code dogId} ha <b>effettivamente partecipato</b> ad almeno una séance del coach
-     * {@code coachId}: esiste una prenotazione <b>non annullata</b> ({@code <> CANCELLED}) su una
-     * {@code Course} con {@code course.coach == coach}. È la <b>verifica di partecipazione</b> che
-     * autorizza il coach a validare una competenza di quel cane (ticket 20): un coach valida solo cani
-     * che ha istruito, mai di séance altrui. Stessa nozione di partecipazione dei participants (19).
+     * True se il cane ha partecipato ad almeno una séance del coach (prenotazione non annullata).
+     * Serve per permettere al coach di validare una competenza solo ai cani che ha seguito.
      */
     @Query("""
             SELECT (COUNT(r) > 0) FROM Reservation r
@@ -90,12 +72,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     boolean existsNonCancelledByDogAndCoach(@Param("dogId") Integer dogId,
                                             @Param("coachId") Integer coachId);
 
-    /**
-     * I partecipanti <b>CONFIRMED</b> di una séance, con cane + proprietario + razza caricati in una
-     * sola query ({@code JOIN FETCH}, no N+1): base della scheda séance del coach (ticket 19). Le
-     * {@code CANCELLED} non compaiono (il posto è stato liberato). Ordinate per nome del cane per un
-     * output stabile.
-     */
+    /** Partecipanti CONFIRMED di una séance, con cane, proprietario e razza nella stessa query. */
     @Query("""
             SELECT r FROM Reservation r
             JOIN FETCH r.dog d
@@ -108,12 +85,8 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Reservation> findConfirmedParticipants(@Param("courseId") Integer courseId);
 
     /**
-     * Le prenotazioni <b>non ancora consumate</b> ({@code course.date >= today}, oggi incluso) e
-     * <b>non annullate</b> di un proprietario: bersaglio della cascata di annullamento alla
-     * sospensione/bannissement del membre. Stesso confine data di {@link #findUpcomingByOwner}, ma
-     * con {@code <> CANCELLED} invece del solo {@code CONFIRMED} — robusto a eventuali stati futuri
-     * (oggi i due predicati coincidono, essendo CONFIRMED/CANCELLED i soli stati). Le sessioni
-     * passate ({@code course.date < today}) restano intatte: sono storia, il posto e gia consumato.
+     * Prenotazioni future non annullate di un socio: vengono annullate quando il socio è sospeso o bannato.
+     * Quelle passate non si toccano.
      */
     @Query("""
             SELECT r FROM Reservation r
@@ -124,13 +97,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Reservation> findUpcomingNonCancelledByOwner(@Param("ownerId") Integer ownerId,
                                                       @Param("today") LocalDate today);
 
-    /**
-     * Le prenotazioni <b>CONFIRMED</b> di una seance ({@code courseId}): bersaglio della cascata di
-     * annullamento all'annullamento della seance (duale, lato séance, del 15). Query snella, senza il
-     * {@code JOIN FETCH} cane/proprietario di {@link #findConfirmedParticipants}: qui servono solo le
-     * entita da portare a {@code CANCELLED} via {@link Reservation#cancel()}, non il grafo dei
-     * partecipanti. Le {@code CANCELLED} sono gia annullate e restano fuori (la cascata e idempotente).
-     */
+    /** Prenotazioni CONFIRMED di una séance, da annullare quando la séance viene annullata. */
     @Query("""
             SELECT r FROM Reservation r
             WHERE r.course.id = :courseId
@@ -138,11 +105,6 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     List<Reservation> findConfirmedByCourse(@Param("courseId") Integer courseId);
 
-    /**
-     * KPI {@code reservationsAVenir} del dashboard admin (ticket 36): # prenotazioni <b>CONFIRMED</b> su
-     * séance <b>non ancora consumate</b> ({@code course.date >= today}, oggi incluso). Query aggregata
-     * ({@code COUNT}), mai una lista. Le {@code CANCELLED} e le passate non contano.
-     */
     @Query("""
             SELECT COUNT(r) FROM Reservation r
             WHERE r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
@@ -150,14 +112,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     long countConfirmedUpcoming(@Param("today") LocalDate today);
 
-    /**
-     * <b>Numeratore</b> del {@code tauxRemplissage} (ticket 36): # prenotazioni <b>CONFIRMED</b> sullo
-     * scope <b>séance future {@code OPEN}</b> ({@code course.date >= today} e
-     * {@code course.courseStatus = OPEN}) — stesso perimetro del denominatore
-     * {@link CourseDao#sumMaxParticipantsOpenUpcoming}. Sottoinsieme di {@link #countConfirmedUpcoming}
-     * ristretto alle sole séance {@code OPEN} (esclude COMPLETED/CANCELLED future). Query aggregata,
-     * mai una lista.
-     */
+    /** Prenotazioni CONFIRMED sulle séance future OPEN (numeratore del tasso di riempimento). */
     @Query("""
             SELECT COUNT(r) FROM Reservation r
             WHERE r.reservationStatus = org.mns.clubcaninbackend.model.ReservationStatus.CONFIRMED
@@ -166,13 +121,7 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
             """)
     long countConfirmedInOpenUpcoming(@Param("today") LocalDate today);
 
-    /**
-     * L'<b>historique des cours</b> di un cane per la fiche admin (ticket 33): le sue prenotazioni con
-     * séance + tipo + coach caricati in una sola query ({@code JOIN FETCH}, no N+1). <b>Tutti gli
-     * stati e ogni data</b> (passate e future): è la storia completa delle iscrizioni del cane, non un
-     * consuntivo di presenze — la projection espone lo stato della <b>séance</b>
-     * ({@code courseStatus}), non quello della prenotazione. Ordinate per data/ora della séance.
-     */
+    /** Storico delle prenotazioni di un cane (tutti gli stati, tutte le date) per la scheda admin. */
     @Query("""
             SELECT r FROM Reservation r
             JOIN FETCH r.course c
@@ -184,15 +133,8 @@ public interface ReservationDao extends JpaRepository<Reservation, Reservation.K
     List<Reservation> findByDogIdWithCourse(@Param("dogId") Integer dogId);
 
     /**
-     * La <b>lista prenotazioni per l'admin</b> ({@code GET /reservation/list}, ticket 35), con cane +
-     * proprietario + séance + tipo caricati in una sola query ({@code JOIN FETCH}, no N+1): la
-     * projection {@link org.mns.clubcaninbackend.dto.AdminReservationItem} ne legge identità del
-     * proprietario, nome/età del cane e id/tipo/data della séance. <b>Tutti gli stati e ogni data</b>
-     * (la label «Terminée» è derivata lato FE da {@code course.date}). I tre filtri sono
-     * <b>opzionali e combinabili</b>: un parametro {@code null} disattiva il predicato relativo
-     * ({@code :param IS NULL OR ...}). {@code memberId} filtra sul proprietario del cane
-     * ({@code dog.owner}, cui la prenotazione appartiene). Ordine per data/ora della séance poi nome
-     * del cane — output stabile.
+     * Prenotazioni per la lista admin, con cane, proprietario e séance nella stessa query.
+     * Ogni filtro è opzionale: se il parametro è null la condizione è sempre vera.
      */
     @Query("""
             SELECT r FROM Reservation r

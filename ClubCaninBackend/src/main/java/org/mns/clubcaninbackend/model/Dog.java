@@ -62,10 +62,7 @@ public class Dog {
     @JsonView({DogView.class, AppUserView.Detail.class})
     protected String photo;
 
-    // owner (proprietario): un cane appartiene a un Member, non a un AppUser generico.
-    // Termine canonico "owner" tipizzato Member — vedi CONTEXT.md (ubiquitous language).
-    // Nessun @NotNull di bean-validation: l'owner e assegnato dal server (dal JWT), mai dal body;
-    // la non-nullita e comunque garantita dal vincolo DB (nullable = false).
+    // Il proprietario è un Member. Lo imposta il server dal JWT, quindi niente @NotNull; la colonna è NOT NULL.
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_dog_owner"))
@@ -83,10 +80,7 @@ public class Dog {
     @JsonView(DogView.Detail.class)
     protected List<Reservation> reservations = new ArrayList<>();
 
-    /**
-     * Eta del cane in mesi, derivata da {@code dateOfBirth} alla lettura e MAI persistita:
-     * cosi e sempre corretta (nessun dato ridondante da mantenere). Vedi ADR sull'eta in mesi.
-     */
+    /** Età in mesi calcolata da dateOfBirth, non salvata nel DB così è sempre giusta. */
     @Transient
     @JsonView({DogView.class, AppUserView.Detail.class})
     public Integer getAgeInMonths() {
@@ -96,7 +90,7 @@ public class Dog {
         return (int) ChronoUnit.MONTHS.between(dateOfBirth, LocalDate.now());
     }
 
-    /** Vero se questo cane appartiene al Member dato (verifica di proprieta anti-IDOR). */
+    /** Controllo di proprietà (anti-IDOR). */
     public boolean isOwnedBy(Member member) {
         return owner != null && member != null
                 && owner.getId() != null && owner.getId().equals(member.getId());

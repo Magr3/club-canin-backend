@@ -31,26 +31,13 @@ public class AcquiredSkillController {
     }
 
     /*
-     * Nessuna superficie di LETTURA su /acquired-skill (ticket 49, blocco C). Le due GET dello
-     * scaffolding — /acquired-skill/list e /acquired-skill/{dogId}/{skillId} — erano `authenticated`
-     * senza gate di ruolo ne scoping: QUALUNQUE socio leggeva le competenze di tutti i cani del club,
-     * cioe' i progressi degli animali altrui. Nessun consumatore frontend (fe-contracts/paths.txt non
-     * le elenca): erano orfane, ma il difetto e' di sicurezza, non di codice morto.
-     *
-     * Le competenze di un cane restano leggibili dalle superfici che le SCOPANO gia':
-     * GET /dog/detail/{id} (@IsAdmin, projection AdminDogAcquiredSkill, ticket 33) e
-     * GET /course/{id}/participants (coach titolare, ticket 19). Chi ha bisogno del dato lo ottiene
-     * gia' dal proprio perimetro; riaprire una lettura globale significherebbe rimetterlo fuori.
+     * Niente GET su /acquired-skill: esponevano le competenze di tutti i cani a qualsiasi utente loggato.
+     * Le competenze si leggono già da /dog/detail/{id} (admin) e /course/{id}/participants (coach).
      */
 
     /**
-     * Valida una competenza acquisita da un cane (C5, ADR-0005: il feedback del coach è un
-     * {@code AcquiredSkill}, non un commento libero). Aperto ad <b>admin OR coach titolare</b>: la
-     * regola d'autorizzazione — coach <b>e data</b> dal server per un coach chiamante (mai dal body),
-     * verifica di partecipazione, coach {@code ACTIVE} — vive nel {@link AcquiredSkillService}.
-     * 403 se non autorizzato / séance altrui / coach INACTIVE / Membre; 409 se la coppia
-     * {@code (dog, skill)} esiste già; 401 anonimo; 400 sul solo percorso admin (coach o data mancante,
-     * data nel futuro).
+     * Valida una competenza acquisita da un cane. Possono farlo l'admin o il coach della séance:
+     * per un coach, coach e data li decide il server (mai dal body). Controlli in AcquiredSkillService.
      */
     @PostMapping("/acquired-skill")
     @JsonView(AcquiredSkillView.class)

@@ -21,11 +21,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit test (niente Spring, niente DB) delle due regole del ciclo di vita del coach:
- * la disattivazione scatta solo sulla transizione {@code ACTIVE -> INACTIVE} ed e' bloccata (409)
- * se restano seance a venir; la guardia di assegnabilita' rifiuta (422) un coach {@code INACTIVE}.
- */
+/** Test unitari di CoachLifecycleService (Mockito, senza DB). */
 class CoachLifecycleServiceTest {
 
     private final CoachDao coachDao = mock(CoachDao.class);
@@ -39,7 +35,7 @@ class CoachLifecycleServiceTest {
         return c;
     }
 
-    // ---- transizione: disattivazione ----
+    // ---- disattivazione ----
 
     @Test
     void deactivation_with_upcoming_sessions_is_rejected_409_and_never_saves() {
@@ -68,7 +64,7 @@ class CoachLifecycleServiceTest {
 
     @Test
     void re_deactivating_already_inactive_is_idempotent_no_query() {
-        // INACTIVE -> INACTIVE (previousStatus != ACTIVE): non e' una disattivazione, nessuna query.
+        // INACTIVE -> INACTIVE: non è una disattivazione, nessuna query.
         Coach c = coach(7, CoachStatus.INACTIVE);
 
         service.applyStatusTransition(c, CoachStatus.INACTIVE);
@@ -79,7 +75,7 @@ class CoachLifecycleServiceTest {
 
     @Test
     void reactivation_saves_without_guard() {
-        // INACTIVE -> ACTIVE: nessuna guardia, il coach torna assegnabile.
+        // INACTIVE -> ACTIVE: sempre permesso.
         Coach c = coach(7, CoachStatus.ACTIVE);
 
         service.applyStatusTransition(c, CoachStatus.INACTIVE);
@@ -98,7 +94,7 @@ class CoachLifecycleServiceTest {
         verify(courseDao, never()).existsUpcomingByCoach(anyInt(), any(LocalDate.class));
     }
 
-    // ---- guardia di assegnabilita' ----
+    // ---- assegnazione a una séance ----
 
     @Test
     void assigning_an_inactive_coach_is_rejected_422() {
@@ -115,16 +111,16 @@ class CoachLifecycleServiceTest {
     void assigning_an_active_coach_is_allowed() {
         when(coachDao.findById(7)).thenReturn(Optional.of(coach(7, CoachStatus.ACTIVE)));
 
-        service.assertAssignable(7); // nessuna eccezione
+        service.assertAssignable(7);
     }
 
     @Test
     void assignability_of_null_or_unknown_coach_is_a_no_op() {
-        // id nullo: non tocca il DAO (la @NotNull sul campo coach fa il suo lavoro a monte).
+        // id null: non chiama il DAO.
         service.assertAssignable(null);
         verify(coachDao, never()).findById(anyInt());
 
-        // id inesistente: nessuna eccezione qui (l'eventuale violazione di FK e' competenza altrui).
+        // id inesistente: nessuna eccezione qui.
         when(coachDao.findById(99)).thenReturn(Optional.empty());
         assertThatCode(() -> service.assertAssignable(99)).doesNotThrowAnyException();
     }

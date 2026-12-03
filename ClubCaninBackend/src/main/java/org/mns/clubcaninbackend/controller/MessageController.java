@@ -18,10 +18,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Lo strato HTTP della messaggistica a rubrica. Ogni endpoint e' autenticato (SecurityConfig:
- * {@code anyRequest().authenticated()}); l'utente arriva sempre dal token, mai dal body/path
- * (anti-spoofing/anti-IDOR). La logica d'accesso vive nel {@link MessageService}/{@code MessagePolicy},
- * non qui.
+ * Messaggistica. Tutti gli endpoint richiedono il login e l'utente viene sempre dal token.
+ * Le regole su chi può scrivere a chi sono in MessageService / MessagePolicy.
  */
 @RestController
 @CrossOrigin
@@ -33,22 +31,18 @@ public class MessageController {
         this.messageService = messageService;
     }
 
-    /** La mia rubrica: con chi posso iniziare una conversazione (filtrata dalla matrice + RGPD). */
+    /** Le persone a cui l'utente può scrivere. */
     @GetMapping("/contacts")
     public List<ContactDto> getContacts(@AuthenticationPrincipal AppUserDetails principal) {
         return messageService.listContacts(principal.getAppUser());
     }
 
-    /** Le mie conversazioni (scoping-per-utente). */
     @GetMapping("/thread")
     public List<ThreadSummaryDto> getThreads(@AuthenticationPrincipal AppUserDetails principal) {
         return messageService.listThreads(principal.getAppUser());
     }
 
-    /**
-     * Invio il <b>primo</b> messaggio verso un destinatario (A2): get-or-create della coppia +
-     * salvataggio del messaggio, atomici. Risponde 201 con {@code { threadId, message }}.
-     */
+    /** Primo messaggio verso qualcuno: crea la conversazione se non esiste e salva il messaggio. */
     @PostMapping("/messages")
     public ResponseEntity<SentMessageDto> sendMessage(@RequestBody @Valid NewMessageRequest request,
                                                       @AuthenticationPrincipal AppUserDetails principal) {
@@ -57,14 +51,13 @@ public class MessageController {
         return new ResponseEntity<>(sent, HttpStatus.CREATED);
     }
 
-    /** Leggo una conversazione e la segno come letta (endpoint del polling). */
+    /** Legge una conversazione e la segna come letta (chiamato dal polling). */
     @GetMapping("/thread/{id}")
     public ThreadDetailDto getThread(@PathVariable int id,
                                      @AuthenticationPrincipal AppUserDetails principal) {
         return messageService.getThread(principal.getAppUser(), id);
     }
 
-    /** Invio un messaggio nella conversazione (mittente dal token). */
     @PostMapping("/thread/{id}/message")
     public ResponseEntity<MessageDto> postMessage(@PathVariable int id,
                                                   @RequestBody @Valid SendMessageRequest request,

@@ -47,39 +47,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Guardia di contratto FE&harr;BE (ticket 42, Fase 1). Chiude la classe — non un'istanza — dietro i bug
- * 38 (<code>minParticipants</code>) e 41 (<code>memberStatus</code>): un <code>@NotNull(OnCreate/OnUpdate)</code>
- * su un campo <b>server-owned</b> che il frontend non invia rifiuta il payload reale del FE. Sfuggiva perche'
- * i Vitest del FE mockano l'HTTP (non attraversano mai la bean-validation del controller) e i test BE che
- * toccano l'endpoint mandano un payload <i>completo</i>, non quello <i>reale</i> del FE.
- *
- * <p><b>Cosa fa:</b> per ogni scrittura consumata dal FE invia <b>esattamente il payload minimo che il
- * service Angular costruisce</b> (fixture in <code>src/test/resources/fe-contracts/</code>, una per
- * (service, metodo), ciascuna con l'header <code>SOURCE</code> che dichiara il file <code>.ts</code> + tipo)
- * e asserisce che il body <b>e' accettato</b>. La fixture NON e' un clone del payload di cui si asserisce
- * l'uguaglianza: e' il body reale, di cui si verifica il solo invariante «il FE e' accettato». Aggiungere un
- * campo opzionale nel service non rompe il test; togliere un campo obbligatorio (o rimettere un
- * <code>@NotNull</code> su un campo server-owned) si.
- *
- * <p><b>Perche' MockMvc (non il container del 40):</b> la bean-validation <code>@NotNull</code> <b>e'</b>
- * eseguita da MockMvc (l'eccezione e' risolta nel DispatcherServlet). Il 40 richiese il container solo per un
- * bug dell'ERROR-dispatch del servlet; questa classe (campo mancante &rarr; rifiuto) e' colta da MockMvc, piu'
- * economico.
- *
- * <p><b>Perche' si asserisce 201 e non un bare «non 400»:</b> la classe si e' manifestata sia come <b>400</b>
- * (38/41, campo <code>@NotNull</code> mancante) sia come <b>500</b> (censimento 42: <code>registrationDate</code>
- * non forzata in <code>createCoach</code>, chiusa dal 41b via <code>@PrePersist</code>). «Non 400» mancherebbe
- * la variante 500. Asserire il successo documentato (201) e' strettamente piu' forte e non introduce deriva
- * (non si asserisce l'uguaglianza del payload). <b>Eccezione</b>: <code>POST /acquired-skill</code>, la cui
- * accettazione dipende da regole di dominio (coach titolare, partecipazione) estranee alla classe
- * <code>@NotNull</code>; li' si asserisce l'invariante isolato «ne' 400 ne' 500» (un 403 di dominio e'
- * ammesso), per non far guardare alla rete cio' che non le compete. Dati seed via DAO nel profilo test
- * (H2); token via login.
- *
- * <p><b>Perimetro (censimento 42):</b> sugli endpoint FE attuali il censimento ha trovato 0 buchi residui —
- * il valore e' <b>preventivo</b>. member/course/dog/acquired-skill sono qui come <b>non-regressione</b>;
- * <b>coach</b> e' incluso in anticipo perche' il 37e (creazione coach) lo consumera' e ha gia' incontrato il
- * buco <code>registrationDate</code>: la rete deve stare in piedi <b>prima</b> del 37e.
+ * Controlla che il backend accetti i body che il frontend manda davvero.
+ * I body sono copiati in src/test/resources/fe-contracts (uno per servizio Angular).
+ * È nato da due bug: un @NotNull su un campo che il frontend non manda dava 400,
+ * e non lo vedeva nessuno perché i test Vitest mockano l'HTTP.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -89,7 +60,6 @@ class FrontendPayloadContractTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
-    /** Il routing di Spring, interrogato direttamente dalla guardia sui path (48): niente auth, niente DB. */
     @Autowired RequestMappingHandlerMapping handlerMapping;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired AppUserDao appUserDao;
@@ -102,14 +72,14 @@ class FrontendPayloadContractTest {
 
     private static final String PASSWORD = "password123";
 
-    private String adminToken;    // POST /member, /coach, /course (@IsAdmin)
-    private String memberToken;   // POST /dog (@IsActiveMember, owner dal JWT)
-    private String coachToken;    // POST /acquired-skill (coach titolare, coach dal token)
+    private String adminToken;    // admin
+    private String memberToken;   // socio attivo
+    private String coachToken;    // coach
 
     private Coach coach;
     private CourseType courseType;
     private Breed breed;
-    private Dog seededDog;         // cane gia' istruito dal coach (reservation CONFIRMED) -> validabile
+    private Dog seededDog;         // cane già seguito dal coach
     private Skill skill;
 
     @BeforeEach
@@ -161,9 +131,8 @@ class FrontendPayloadContractTest {
         skill.setName("Assis");
         skillDao.save(skill);
 
-        // Cane del membre, per dare un id reale al riferimento {{dogId}} della fixture acquired-skill.
-        // Deliberatamente SENZA seance/reservation col coach: cosi' il coach non e' titolare del cane e la
-        // regola di dominio risponde 403 -- il che ci basta (vedi post_acquired_skill_...).
+        // Cane del socio, solo per avere un id reale nel body di acquired-skill.
+        // Il coach non l'ha seguito, quindi la risposta sarà 403: va bene così (vedi il test sotto).
         seededDog = new Dog();
         seededDog.setName("Medor");
         seededDog.setSex(Sex.MALE);
@@ -173,38 +142,34 @@ class FrontendPayloadContractTest {
         dogDao.save(seededDog);
     }
 
-    // POST /member -- CreateMemberPayload (senza memberStatus/isAdmin/registrationDate) -> 201 (classe del 41).
+    // POST /member senza memberStatus/isAdmin/registrationDate -> 201
     @Test
     void post_member_col_payload_reale_del_frontend_e_accettato() throws Exception {
         perform("/member", adminToken, "post-member.json", Map.of());
     }
 
-    // POST /coach -- payload del 37e (senza status/registrationDate) -> 201 (buco registrationDate chiuso dal 41b).
+    // POST /coach senza status/registrationDate -> 201
     @Test
     void post_coach_col_payload_reale_del_frontend_e_accettato() throws Exception {
         perform("/coach", adminToken, "post-coach.json", Map.of());
     }
 
-    // POST /course -- CoursePayload (senza minParticipants) -> 201 (classe del 38).
+    // POST /course senza minParticipants -> 201
     @Test
     void post_course_col_payload_reale_del_frontend_e_accettato() throws Exception {
         perform("/course", adminToken, "post-course.json",
                 Map.of("courseTypeId", courseType.getId(), "coachId", coach.getId()));
     }
 
-    // POST /dog -- DogPayload (senza owner: dal JWT) -> 201. Chiamante: un Membre attivo.
+    // POST /dog senza owner (viene dal JWT) -> 201
     @Test
     void post_dog_col_payload_reale_del_frontend_e_accettato() throws Exception {
         perform("/dog", memberToken, "post-dog.json", Map.of("breedId", breed.getId()));
     }
 
-    // POST /acquired-skill -- validate (coach dal token). Qui NON si asserisce 201: la validazione di una
-    // competenza dipende da regole di dominio (coach titolare, partecipazione del cane) estranee alla classe
-    // @NotNull che questa guardia sorveglia. Il coach e' ACTIVE ma non titolare del cane -> 403 di dominio.
-    // Ci basta: nel percorso del controller la bean-validation (400 su @NotNull(OnCreate) mancante) precede
-    // il 403, quindi un campo omesso sarebbe comunque colto. Asserire 201 accoppierebbe la guardia del
-    // *contratto di payload* a partecipazione/titolarita' -- la deriva che il ticket 42 vuole restringere
-    // alla sola presenza-campo (spec: "codice di dominio previsto" ammesso).
+    // POST /acquired-skill: qui non controllo 201, perché la risposta dipende da regole di dominio
+    // (il coach deve aver seguito il cane). Mi basta che non sia 400 o 500:
+    // la validazione dei campi viene prima del 403, quindi un campo mancante darebbe comunque 400.
     @Test
     void post_acquired_skill_col_payload_reale_del_frontend_non_e_rifiutato_come_malformato() throws Exception {
         int statusCode = mockMvc.perform(post("/acquired-skill")
@@ -213,34 +178,13 @@ class FrontendPayloadContractTest {
                         .content(feBody("post-acquired-skill.json",
                                 Map.of("dogId", seededDog.getId(), "skillId", skill.getId()))))
                 .andReturn().getResponse().getStatus();
-        // Ne' 400 (campo mancante) ne' 500 (campo server-owned non forzato): il body reale del FE non e'
-        // rifiutato come malformato. Un codice di dominio previsto (qui 403) e' ammesso.
         assertThat(statusCode).isNotEqualTo(400).isNotEqualTo(500);
     }
 
     /**
-     * Guardia di contratto FE&harr;BE sui <b>PATH</b> (ticket 48). Sorella della guardia sui payload qui sopra,
-     * stessa classe di difetto con una faccia nuova: <code>SkillService.getCatalog()</code> chiamava
-     * <code>GET /skill</code>, che il backend <b>non instrada</b> (<code>/skill</code> esiste ma solo per
-     * <code>POST</code> &rarr; <b>405</b>, non 404 &mdash; un path puo' esistere per un verbo e non per un
-     * altro). L'errore era inghiottito dal chiamante, quindi il menu di validation de competence del coach
-     * restava <b>sempre vuoto e silenzioso</b>. Il 42 copriva i payload, non i path.
-     *
-     * <p><b>Perche' l'HandlerMapping e non un probe MockMvc per endpoint:</b> qui si testa l'<b>instradamento</b>,
-     * che e' cio' che era rotto, senza trascinare autorizzazione, bean-validation e dati di contesto &mdash; un
-     * probe fallirebbe per ragioni <i>estranee</i> alla domanda «questo path esiste?». Inoltre un <code>404</code>
-     * di risposta e' <b>ambiguo</b> (path non mappato <i>oppure</i> entita' inesistente: nel censimento del 48
-     * <code>DELETE /coach/99</code> e un path inventato davano lo stesso codice), mentre
-     * <code>getHandler()</code> risponde esattamente alla domanda. E il verbo sbagliato solleva
-     * <code>HttpRequestMethodNotSupportedException</code>, che <b>e'</b> il caso <code>GET /skill</code>.
-     *
-     * <p><b>Perche' una fixture trascritta a mano:</b> i due applicativi sono repo git <b>indipendenti</b>, quindi
-     * questo test non puo' leggere i <code>.ts</code> del frontend. Stesso vincolo e stessa soluzione delle
-     * fixture di payload: header <code>SOURCE</code> + riga <code>VINCOLANTE</code> in
-     * <code>fe-contracts/paths.txt</code>.
-     *
-     * <p><b>Perche' tutte le rotte e non solo quella rotta:</b> il valore della rete e' la <b>non-regressione</b>
-     * sulle 43 che funzionano; asserire quella che sappiamo gia' rotta sarebbe un promemoria, non una guardia.
+     * Controlla che ogni chiamata del frontend (metodo + path, in fe-contracts/paths.txt)
+     * esista nel backend. Nato da un bug: il frontend chiamava GET /skill che non esisteva (405)
+     * e il menu delle competenze del coach restava vuoto.
      */
     @Test
     void i_path_chiamati_dal_frontend_sono_instradati() throws Exception {
@@ -256,7 +200,7 @@ class FrontendPayloadContractTest {
             try {
                 handler = handlerMapping.getHandler(request);
             } catch (HttpRequestMethodNotSupportedException e) {
-                // Il path esiste, ma NON per questo verbo: e' esattamente il 405 di GET /skill.
+                // Il path esiste ma non con questo metodo (405).
                 nonInstradati.add(method + " " + path + "  (405: il path esiste, ma non per " + method + ")");
                 continue;
             }
@@ -273,11 +217,7 @@ class FrontendPayloadContractTest {
                 .isEmpty();
     }
 
-    /**
-     * Righe utili di una fixture di contratto FE: scarta i commenti ({@code #} per {@code paths.txt},
-     * {@code //} per le fixture JSON) e le righe vuote. I commenti dichiarano la fonte {@code .ts} e il
-     * vincolo di aggiornamento: sono documentazione del contratto, non contratto.
-     */
+    /** Righe di una fixture senza commenti (# in paths.txt, // nei JSON) e senza righe vuote. */
     private List<String> feContractLines(String fixture) throws Exception {
         try (InputStream in = getClass().getResourceAsStream("/fe-contracts/" + fixture)) {
             if (in == null) {
@@ -286,16 +226,12 @@ class FrontendPayloadContractTest {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
                     .map(String::strip)
                     .filter(line -> !line.isEmpty() && !line.startsWith("#") && !line.startsWith("//"))
-                    .map(line -> line.split("#")[0].strip())   // taglia il commento d'origine a fine riga
+                    .map(line -> line.split("#")[0].strip())
                     .toList();
         }
     }
 
-    /**
-     * Invia il body reale del FE (fixture) all'endpoint e asserisce il successo documentato (201): il body
-     * e' accettato, cioe' nessun campo obbligatorio manca (400) e nessun campo server-owned resta non forzato
-     * (500). L'invariante e' la presenza-campo, non l'uguaglianza della risposta.
-     */
+    /** Manda il body del frontend all'endpoint e si aspetta 201. */
     private void perform(String path, String token, String fixture, Map<String, Object> refs) throws Exception {
         mockMvc.perform(post(path)
                         .header("Authorization", "Bearer " + token)
@@ -304,12 +240,7 @@ class FrontendPayloadContractTest {
                 .andExpect(status().isCreated());
     }
 
-    /**
-     * Carica la fixture del contratto FE dal classpath, scarta le righe d'intestazione {@code SOURCE}
-     * (commenti {@code //}: dichiarano la fonte {@code .ts}, non fanno parte del body) e sostituisce i
-     * riferimenti {@code {{chiave}}} con gli id dei dati seed. Il corpo restante e' esattamente la forma
-     * che il service Angular invia.
-     */
+    /** Carica la fixture, toglie i commenti // e sostituisce i segnaposto {{chiave}} con gli id veri. */
     private String feBody(String fixture, Map<String, Object> refs) throws Exception {
         String raw;
         try (InputStream in = getClass().getResourceAsStream("/fe-contracts/" + fixture)) {
@@ -324,8 +255,7 @@ class FrontendPayloadContractTest {
         for (Map.Entry<String, Object> ref : refs.entrySet()) {
             json = json.replace("{{" + ref.getKey() + "}}", String.valueOf(ref.getValue()));
         }
-        // Fail-fast: un placeholder non risolto (chiave sbagliata nel test) darebbe JSON invalido -> 400
-        // opaco, indistinguibile da un vero fallimento della guardia. Meglio rompere qui, con la causa.
+        // Se resta un segnaposto il JSON non è valido: meglio fallire qui con un messaggio chiaro.
         if (json.contains("{{")) {
             throw new IllegalStateException(
                     "Riferimento {{...}} non risolto nella fixture " + fixture + " (chiavi passate: "

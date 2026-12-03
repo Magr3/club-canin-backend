@@ -25,7 +25,7 @@ public class AppUserController {
     protected AppUserDao appUserDao;
     protected PasswordEncoder passwordEncoder;
 
-    /** Email dell'admin canonico (contatto messaggistica, ADR): questo account non e' eliminabile. */
+    /** L'admin principale è il contatto della messaggistica: non si può eliminare. */
     private final String canonicalAdminEmail;
 
     @Autowired
@@ -74,13 +74,13 @@ public class AppUserController {
 
         AppUser target = optionalUser.get();
 
-        // Guard 1 — l'admin canonico e' il contatto messaggistica del club: mai eliminabile via API.
+        // L'admin principale non si può eliminare (è il contatto della messaggistica).
         if (target.getEmail().equalsIgnoreCase(canonicalAdminEmail)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(
                     "Ce compte est l'administrateur canonique du club : il ne peut pas être supprimé."));
         }
 
-        // Guard 2 — non si scende mai sotto un admin: il ripristino sarebbe solo via runbook DB.
+        // Non eliminare l'ultimo admin, altrimenti nessuno può più amministrare.
         if (Boolean.TRUE.equals(target.getIsAdmin()) && appUserDao.countByIsAdminTrue() <= 1) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(
                     "Impossible de supprimer le dernier administrateur du club."));

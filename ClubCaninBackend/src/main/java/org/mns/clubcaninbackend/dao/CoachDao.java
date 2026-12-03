@@ -7,6 +7,6 @@ import java.util.List;
 
 public interface CoachDao extends JpaRepository<Coach, Integer> {
 
-    /** I coach contattabili in rubrica: quelli col ruolo COACH (esclusi i coach flaggati admin). */
+    /** Coach che compaiono in rubrica (esclusi quelli che sono anche admin). */
     List<Coach> findByIsAdminFalse();
 }

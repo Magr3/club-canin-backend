@@ -1,10 +1,6 @@
 package org.mns.clubcaninbackend.service;
 
-/**
- * Rifiuto della regola di accettazione: incapsula il {@link BookingRejectionReason}
- * (status HTTP + messaggio) deciso dal {@link BookingPolicy}. Mappata in risposta HTTP
- * dal {@code BookingExceptionHandler}.
- */
+/** Prenotazione rifiutata: contiene il motivo (status HTTP + messaggio). */
 public class BookingException extends RuntimeException {
 
     private final BookingRejectionReason reason;

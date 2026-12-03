@@ -1,28 +1,10 @@
-# SOURCE: club-canin-frontend/src/app/core/*.service.ts
-#
-# Ticket 49 (blocco C): la fonte e' ora core/ e SOLO core/. L'eccezione storica — ajout-chien.ts, che
-# iniettava HttpClient e chiamava GET /breed/list dalla pagina — e' rientrata nel layer
-# (core/breed.service.ts). Una chiamata fuori da core/ e' fuori dal perimetro dichiarato qui, quindi
-# invisibile a questa rete: e' la ragione del taglio, non un effetto collaterale.
-#
-# VINCOLANTE: se AGGIUNGI, CAMBI o RIMUOVI una chiamata HTTP in un service Angular, aggiorna QUESTO file.
-# Senza questa riga rispettata la fixture invecchia in silenzio ed e' PEGGIO di non averla: darebbe una
-# rete verde su un contratto che non e' piu' quello reale.
-#
-# Perche' una trascrizione manuale e non una lettura dei sorgenti: i due applicativi sono repo git
-# INDIPENDENTI, quindi un test backend non puo' leggere i .ts del frontend. E' lo stesso vincolo — e la
-# stessa soluzione — delle fixture di payload del ticket 42 in questa cartella.
-#
-# Cosa asserisce il test (FrontendPayloadContractTest#i_path_chiamati_dal_frontend_sono_instradati):
-# che ogni (metodo, path) qui sotto sia INSTRADATA dal backend. Solo l'instradamento: niente
-# autorizzazione, niente bean-validation, niente dati di contesto — quelli sono coperti altrove e
-# farebbero fallire il test per ragioni estranee alla domanda «questo path esiste?».
-#
-# Ticket 48: GET /skill (che il FE chiamava) NON e' instradato — /skill esiste ma solo per POST, quindi
-# 405 e non 404. Un path puo' esistere per un verbo e non per un altro.
+# Chiamate HTTP fatte dai service Angular (club-canin-frontend/src/app/core/*.service.ts).
+# FrontendPayloadContractTest controlla che ogni metodo + path qui sotto esista nel backend.
+# I due progetti sono repo separati, quindi la lista è copiata a mano:
+# se aggiungi o cambi una chiamata in un service Angular, aggiorna questo file.
 #
 # Formato: <METODO> <path>   # <file .ts> -> <metodo>
-# Gli id concreti sono irrilevanti: servono solo a far combaciare i pattern {id} del backend.
+# Gli id sono a caso, servono solo a far combaciare i {id} del backend.
 
 # ── auth.service.ts ─────────────────────────────────────────────────────────────────────────────────
 POST   /api/auth/register                  # auth.service.ts -> register
@@ -86,7 +68,7 @@ POST   /reservation/1/11/cancel            # reservation.service.ts -> cancel
 GET    /reservation/list                   # reservation.service.ts -> getAdminList
 
 # ── skill.service.ts ────────────────────────────────────────────────────────────────────────────────
-GET    /skill/list                         # skill.service.ts -> getCatalog   <-- il difetto del ticket 48
+GET    /skill/list                         # skill.service.ts -> getCatalog
 POST   /acquired-skill                     # skill.service.ts -> validate
 
 # ── breed.service.ts ────────────────────────────────────────────────────────────────────────────────

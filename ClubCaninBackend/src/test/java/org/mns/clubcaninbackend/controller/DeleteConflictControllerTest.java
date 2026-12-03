@@ -46,15 +46,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Verifica che una DELETE fisica su un'entità ancora referenziata torni un <b>409</b> informativo
- * (via {@code DataIntegrityExceptionHandler}) invece di un 500 opaco, e che una DELETE su una foglia
- * resti un <b>204</b>. Il body cita l'entità della richiesta e la tabella figlia bloccante in
- * francese, <b>mai</b> il messaggio SQL.
- *
- * <p><b>Non transazionale di proposito.</b> La violazione di FK scatta al commit della transazione di
- * {@code deleteById}: dev'essere quella <i>del controller</i>, durante la richiesta, così l'advice la
- * intercetti. Un {@code @Transactional} sul test farebbe rollback senza mai eseguire la DELETE (la FK
- * non verrebbe nemmeno controllata). Per questo la pulizia dei dati è manuale, in ordine FK-safe.
+ * Una DELETE su un'entità ancora referenziata deve dare 409 (con un messaggio in francese, non l'SQL),
+ * una DELETE su un'entità senza figli 204.
+ * Il test non è @Transactional apposta: l'errore di FK arriva al commit della transazione del controller,
+ * e deve essere quella a fallire perché l'handler lo intercetti.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -89,7 +84,7 @@ class DeleteConflictControllerTest {
         cleanDatabase();
     }
 
-    /** Test non transazionale: ogni riga scritta va rimossa a mano, dai figli verso i padri. */
+    /** Test non transazionale: pulisco a mano, dai figli verso i padri. */
     private void cleanDatabase() {
         reservationDao.deleteAll();
         acquiredSkillDao.deleteAll();
@@ -129,10 +124,7 @@ class DeleteConflictControllerTest {
                 .andExpect(jsonPath("$.message").value(containsString("cours")));
     }
 
-    /**
-     * Via residua (ticket 16): un coach <b>mai assegnato</b> (nessuna seance) resta cancellabile con
-     * DELETE fisica → 204. Per un coach che ha lavorato la via d'uscita e' invece {@code INACTIVE}.
-     */
+    /** Un coach senza séance si può ancora cancellare (204). Per un coach con séance si usa INACTIVE. */
     @Test
     void deleting_a_never_assigned_coach_returns_204() throws Exception {
         String adminToken = createAdminAndLogin("admin@club.fr");
@@ -142,11 +134,7 @@ class DeleteConflictControllerTest {
                 .andExpect(status().isNoContent());
     }
 
-    /**
-     * Il 409 da FK non distingue storico da futuro: un coach con una <b>sola seance passata</b> e'
-     * tanto incancellabile quanto uno con l'agenda piena — proprio il limite che {@code INACTIVE}
-     * supera (ticket 16). Qui si fissa il comportamento FK invariato.
-     */
+    /** Un coach con anche solo una séance passata non si può cancellare (409): per questo esiste INACTIVE. */
     @Test
     void deleting_a_coach_with_only_a_past_course_still_returns_409() throws Exception {
         String adminToken = createAdminAndLogin("admin@club.fr");
@@ -267,7 +255,6 @@ class DeleteConflictControllerTest {
         return skillDao.save(skill);
     }
 
-    /** Corso con un coach dedicato (per i casi non focalizzati sul coach). */
     private Course persistCourse() {
         return persistCourse(persistCoach("coach-fixture@club.fr"));
     }

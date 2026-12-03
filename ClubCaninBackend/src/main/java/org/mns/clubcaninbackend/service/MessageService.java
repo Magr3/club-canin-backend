@@ -30,16 +30,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Orchestrazione della messaggistica a rubrica: rubrica ({@code GET /contacts}) filtrata dalla
- * matrice destinatari e da minimisation des donnees (RGPD), lista conversazioni scoping-per-utente,
- * apertura get-or-create su una <b>coppia canonica</b>, invio e segna-letto. La decisione d'accesso
- * e' delegata al componente puro {@link MessagePolicy}; il mittente arriva sempre dal JWT (anti-IDOR).
- * L'identita' degli admin e' <b>mascherata</b> «Club Canin (Administration)» in ogni DTO.
+ * Messaggistica: rubrica, lista conversazioni, invio e lettura.
+ * Le regole di accesso sono in MessagePolicy. Gli admin appaiono sempre come "Club Canin (Administration)".
  */
 @Service
 public class MessageService {
 
-    /** Etichetta unica con cui ogni admin appare in rubrica e come interlocutore/mittente. */
     public static final String ADMIN_DISPLAY_NAME = "Club Canin (Administration)";
 
     private final MessageThreadDao threadDao;
@@ -66,12 +62,10 @@ public class MessageService {
     }
 
     /**
-     * La rubrica del chiamante, filtrata dalla matrice destinatari <b>+ RGPD</b>:
-     * <ul>
-     *   <li><b>MEMBER</b>: i coach + una voce «Administration» (mai altri membres);</li>
-     *   <li><b>COACH</b>: solo i membres dei propri corsi (minimisation) + altri coach + «Administration»;</li>
-     *   <li><b>ADMIN</b>: tutti i membres + tutti i coach (rubrica piena, proporzionata alla funzione).</li>
-     * </ul>
+     * Rubrica di chi chiama:
+     * - socio: i coach + l'amministrazione
+     * - coach: i suoi allievi + gli altri coach + l'amministrazione
+     * - admin: tutti
      */
     @Transactional(readOnly = true)
     public List<ContactDto> listContacts(AppUser me) {
@@ -99,11 +93,7 @@ public class MessageService {
                 .toList();
     }
 
-    /**
-     * Le conversazioni del chiamante (scoping-per-utente), la piu' recente in cima. A parita' di
-     * {@code lastMessageAt} — possibile, l'orologio ha risoluzione finita — decide l'id del thread,
-     * cosi l'ordine di visualizzazione e' stabile invece che indefinito.
-     */
+    /** Conversazioni dell'utente, la più recente in cima. A parità di data ordino per id, così l'ordine è stabile. */
     @Transactional(readOnly = true)
     public List<ThreadSummaryDto> listThreads(AppUser me) {
         return threadDao.findByUserLow_IdOrUserHigh_Id(me.getId(), me.getId()).stream()
@@ -115,22 +105,15 @@ public class MessageService {
     }
 
     /**
-     * Invia il <b>primo</b> messaggio verso {@code recipientId} (A2, materializzazione differita):
-     * get-or-create della coppia (in ordine canonico per id) <b>+</b> salvataggio del messaggio in
-     * <b>un'unica transazione</b> — nessun thread e' mai salvato senza il suo messaggio. Sul ramo di
-     * creazione decide la matrice ({@link MessagePolicy#evaluateStart}, con B1); sul ramo esistente
-     * basta essere partecipante ({@link MessagePolicy#evaluateAccess}: il chiamante lo e' per
-     * costruzione, cosi non si ri-applica la matrice a una conversazione gia' aperta). Un destinatario
-     * inesistente ricade sul ramo creazione → {@code evaluateStart(..., null, ...)} → 403 prima di
-     * scrivere.
+     * Primo messaggio verso qualcuno: cerca la conversazione o la crea, e salva il messaggio nella stessa transazione.
+     * Se la conversazione è nuova si controllano le regole di evaluateStart, altrimenti basta essere partecipante.
      */
     @Transactional
     public SentMessageDto sendToRecipient(AppUser caller, Integer recipientId, String content) {
         AppUser recipient = appUserDao.findById(recipientId).orElse(null);
         Integer canonicalAdminId = canonicalAdmin().map(AppUser::getId).orElse(null);
 
-        // La coppia canonica esiste solo con un recipient valido; senza, si va dritti al ramo
-        // creazione (evaluateStart rifiuta un destinatario null prima di qualsiasi scrittura).
+        // Senza destinatario valido si va direttamente sul ramo di creazione, dove evaluateStart rifiuta.
         Optional<MessageThread> existing = recipient == null
                 ? Optional.empty()
                 : threadDao.findByUserLowAndUserHigh(low(caller, recipient), high(caller, recipient));
@@ -143,7 +126,6 @@ public class MessageService {
         } else {
             messagePolicy.evaluateStart(caller, recipient, canonicalAdminId, reachableMemberIds(caller))
                     .ifPresent(reason -> { throw new MessageException(reason); });
-            // recipient e' non-null qui: evaluateStart(null) avrebbe gia' lanciato l'eccezione.
             MessageThread fresh = new MessageThread();
             fresh.setUserLow(low(caller, recipient));
             fresh.setUserHigh(high(caller, recipient));
@@ -154,7 +136,6 @@ public class MessageService {
         return new SentMessageDto(thread.getId(), toMessageDto(message, caller));
     }
 
-    /** Legge una conversazione (solo se partecipante) e la segna come letta per il chiamante. */
     @Transactional
     public ThreadDetailDto getThread(AppUser me, Integer threadId) {
         MessageThread thread = loadThread(threadId);
@@ -168,7 +149,6 @@ public class MessageService {
         return toDetail(thread, me, messages);
     }
 
-    /** Invia un messaggio in una conversazione esistente (solo se partecipante). Mittente dal token. */
     @Transactional
     public MessageDto postMessage(AppUser me, Integer threadId, String content) {
         MessageThread thread = loadThread(threadId);
@@ -178,15 +158,7 @@ public class MessageService {
         return toMessageDto(message, me);
     }
 
-    // ---- helper ----
-
-    /**
-     * Appende un messaggio al thread e ne aggiorna lo stato: {@code lastMessageAt} = ora e progresso
-     * di lettura del mittente = <b>il messaggio appena creato</b> (chi invia ha "letto" fino al
-     * proprio messaggio). Condiviso tra {@link #sendToRecipient} (primo messaggio) e
-     * {@link #postMessage} (successivi). {@code sentAt} resta l'ora dell'orologio: e' il dato
-     * mostrato all'utente, non decide piu' ne' l'ordine ne' {@code hasNew}.
-     */
+/** Aggiunge il messaggio e aggiorna il thread: chi invia ha "letto" fino al proprio messaggio. */
     private Message appendMessage(MessageThread thread, AppUser sender, String content, LocalDateTime now) {
         Message message = new Message();
         message.setThread(thread);
@@ -201,11 +173,7 @@ public class MessageService {
         return message;
     }
 
-    /**
-     * B1: gli id dei membres che il {@code caller} puo' contattare in apertura — i propri allievi
-     * (owner delle prenotazioni non annullate dei suoi corsi, stessa query della rubrica coach). Per
-     * gli altri ruoli e' irrilevante → {@code Set.of()} (la matrice non lo consulta).
-     */
+    /** Id dei soci a cui un coach può scrivere (i suoi allievi). Per gli altri ruoli non serve. */
     private Set<Integer> reachableMemberIds(AppUser caller) {
         if (UserRole.of(caller) != UserRole.COACH) {
             return Set.of();
@@ -215,12 +183,10 @@ public class MessageService {
                 .collect(Collectors.toSet());
     }
 
-    /** Il partecipante «low» della coppia (id minore): ordine canonico per la riga unica. */
     private AppUser low(AppUser a, AppUser b) {
         return a.getId() < b.getId() ? a : b;
     }
 
-    /** Il partecipante «high» della coppia (id maggiore): ordine canonico per la riga unica. */
     private AppUser high(AppUser a, AppUser b) {
         return a.getId() < b.getId() ? b : a;
     }
@@ -245,7 +211,6 @@ public class MessageService {
                 hasNew(thread, me, lastOf(messages).orElse(null)), dtos);
     }
 
-    /** L'ultimo messaggio di una lista gia' ordinata per id crescente. */
     private Optional<Message> lastOf(List<Message> messages) {
         return messages.isEmpty() ? Optional.empty() : Optional.of(messages.get(messages.size() - 1));
     }
@@ -260,12 +225,7 @@ public class MessageService {
         return new InterlocutorDto(displayName(other), UserRole.of(other).name());
     }
 
-    /**
-     * Vero se l'ultimo messaggio del thread viene <b>dopo</b> quello letto da {@code me} (fatto
-     * derivato). Il confronto e' sull'id — monotono e unico — non sugli istanti: chi invia e' segnato
-     * letto fino al proprio messaggio, quindi con i timestamp lo stesso valore avrebbe dovuto
-     * significare «letto» per il mittente e «non letto» per il destinatario.
-     */
+    /** C'è un messaggio nuovo se l'ultimo messaggio ha un id più grande dell'ultimo letto da me. */
     private boolean hasNew(MessageThread thread, AppUser me, Message lastMessage) {
         if (lastMessage == null) {
             return false;
@@ -274,14 +234,13 @@ public class MessageService {
         return myLastReadMessageId == null || lastMessage.getId() > myLastReadMessageId;
     }
 
-    /** Nome visualizzato: mascherato per gli admin, nome reale altrimenti. */
     private String displayName(AppUser user) {
         return UserRole.of(user) == UserRole.ADMIN
                 ? ADMIN_DISPLAY_NAME
                 : user.getFirstName() + " " + user.getLastName();
     }
 
-    /** L'admin canonico (per email da configurazione), se esiste ed e' effettivamente un admin. */
+    /** Admin principale, cercato per email (da configurazione). */
     private Optional<AppUser> canonicalAdmin() {
         return appUserDao.findByEmail(canonicalAdminEmail)
                 .filter(u -> Boolean.TRUE.equals(u.getIsAdmin()));

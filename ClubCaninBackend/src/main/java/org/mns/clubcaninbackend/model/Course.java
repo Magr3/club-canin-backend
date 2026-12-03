@@ -44,9 +44,7 @@ public class Course {
     @JsonView(CourseView.class)
     protected CourseStatus courseStatus;
 
-    // Non modificabile dall'admin (D7: minimo dichiarato ma mai applicato da BookingPolicy; il form non
-    // raccoglie il campo): come courseType è preservato dal record sull'update e defaultato sulla creazione se
-    // assente. Non richiesto nel body — chiederlo @NotNull rifiuterebbe (400) i PUT/POST del FE che non lo mandano.
+    // Non è nel form: in creazione ha un default, in update si tiene il valore del DB.
     @Min(value = 1, groups = {OnCreate.class})
     @Column(name = "min_participants", nullable = false)
     @JsonView(CourseView.class)
@@ -75,7 +73,7 @@ public class Course {
     @JsonView({CourseView.class, ReservationView.Detail.class})
     protected Coach coach;
 
-    // Immutabile dopo la creazione: non validato in OnUpdate e sovrascritto nel controller
+    // Non si cambia dopo la creazione (in update il controller rimette quello del DB).
     @NotNull(groups = {OnCreate.class})
     @ManyToOne
     @JoinColumn(name = "course_type_id", nullable = false,

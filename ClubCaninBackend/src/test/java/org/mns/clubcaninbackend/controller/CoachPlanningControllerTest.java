@@ -46,11 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sul planning del coach (GET /course/mine, caso d'uso C2): scoping dal
- * token (un coach vede solo le proprie seance, anti-IDOR), occupazione confirmedCount (solo
- * CONFIRMED), projection dedicata senza partecipanti/proprietari (RGPD) e gating (403 per
- * membre/admin, 401 per anonimo). Account creati via DAO + login sul profilo test (H2), come
- * in {@code RbacControllerTest}/{@code CatalogueControllerTest}.
+ * Test di GET /course/mine: un coach vede solo le sue séance, il conteggio CONFIRMED,
+ * nessun dato su partecipanti, 403 per socio/admin e 401 senza login.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -115,20 +112,19 @@ class CoachPlanningControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- successo: scoping, ordinamento, forma ----
+    // ---- séance del coach, ordine, contenuto ----
 
     @Test
     void planning_returns_only_own_courses_ordered_by_date_time() throws Exception {
-        // Create fuori ordine: la seance piu lontana prima, la piu vicina dopo.
+        // Create in disordine apposta.
         Course later = createCourse(coachA, LocalDate.of(2026, 9, 20), LocalTime.of(11, 0), 8);
         Course sooner = createCourse(coachA, LocalDate.of(2026, 9, 15), LocalTime.of(9, 0), 8);
-        // Seance di un altro coach: non deve comparire nel planning di A (anti-IDOR).
+        // Séance di un altro coach: non deve comparire.
         createCourse(coachB, LocalDate.of(2026, 9, 10), LocalTime.of(8, 0), 8);
 
         getMine(coachAToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                // ordinate per data/ora crescente: prima la seance piu vicina.
                 .andExpect(jsonPath("$[0].id").value(sooner.getId()))
                 .andExpect(jsonPath("$[1].id").value(later.getId()));
     }
@@ -161,7 +157,7 @@ class CoachPlanningControllerTest {
         reserve(course, ReservationStatus.CANCELLED);
         reserve(course, ReservationStatus.CANCELLED);
 
-        // 3 CONFIRMED ; le CANCELLED non occupano (coerente col catalogo).
+        // 3 CONFIRMED; le CANCELLED non contano.
         getMine(coachAToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].confirmedCount").value(3));
@@ -174,12 +170,12 @@ class CoachPlanningControllerTest {
 
         getMine(coachAToken)
                 .andExpect(status().isOk())
-                // Canary anti-leak (stile 09): nessuna chiave partecipanti/proprietario/cane.
+                // Niente partecipanti, proprietari o cani.
                 .andExpect(jsonPath("$[0].reservations").doesNotExist())
                 .andExpect(jsonPath("$..owner").doesNotExist())
                 .andExpect(jsonPath("$..dog").doesNotExist())
                 .andExpect(jsonPath("$[0].minParticipants").doesNotExist())
-                // Nessuna email di nessuno trapela nel payload grezzo.
+                // Nessuna email nel JSON.
                 .andExpect(content().string(not(containsString("member@club.fr"))))
                 .andExpect(content().string(not(containsString("coach-a@club.fr"))));
     }
@@ -191,7 +187,7 @@ class CoachPlanningControllerTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
-    // ---- gating: solo il coach ha un planning ----
+    // ---- permessi: solo i coach ----
 
     @Test
     void member_on_planning_is_forbidden() throws Exception {

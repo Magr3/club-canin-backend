@@ -20,10 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Test d'integrazione sull'HTTP boundary (il seam piu alto): registrazione, hashing,
- * email duplicata, login -> JWT, protezione delle rotte, lettura catalogo pubblica.
- */
+/** Test di registrazione, hash della password, email duplicata, login -> JWT, rotte protette e catalogo pubblico. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -79,8 +76,7 @@ class AuthControllerTest {
                         .content(registerBody(email)))
                 .andExpect(status().isCreated());
 
-        // Ticket 50: il 409 porta il suo {message}. L'inscription publique e' la superficie dove conta di
-        // piu' — chi si iscrive non ha un admin accanto che interpreti uno status senza testo.
+        // Il 409 ha un messaggio leggibile.
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody(email)))

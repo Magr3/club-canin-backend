@@ -18,20 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 /**
- * Lettura dei <b>cani del club per l'admin</b> (ticket 33): lista (maquette {@code 11_chiens_liste})
- * e fiche ({@code 11b_chien_fiche_detail}). Superficie <b>separata</b> da {@link DogController}, che
- * è owner-scoped per costruzione ({@code owner} dal JWT, 403 su cane altrui): l'admin non è un
- * {@code Member}, non possiede cani, e lì riceverebbe 403 su ogni lettura. Qui l'admin li vede
- * <b>tutti</b>, per la <b>gestione amministrativa del club</b> (nessuno scoping owner). Lo scoping
- * del socio resta intatto: questa classe non lo tocca.
- *
- * <p><b>Scelta di rotte</b> — controller dedicato con {@code @IsAdmin} a livello di classe (come
- * {@code CoachController}) e path {@code /dog/list} + {@code /dog/detail/{id}}: match esatti /
- * segmento aggiuntivo che <b>non collidono</b> con {@code GET /dog} / {@code GET /dog/{id}} del socio.
- *
- * <p><b>Sola lettura</b>: modifica e cancellazione cani dall'admin sono fuori scope (la cancellazione
- * RGPD è l'axe D6). Il punto RGPD della projection è documentato su {@link AdminDogItem} /
- * {@link AdminDogDetail} (finalità dichiarata, minimizzazione).
+ * Lista e dettaglio dei cani per l'admin.
+ * Separato da DogController perché lì tutto è filtrato sul proprietario (l'admin non ha cani e prenderebbe 403).
+ * Solo lettura.
  */
 @RestController
 @CrossOrigin
@@ -50,10 +39,7 @@ public class AdminDogController {
         this.acquiredSkillDao = acquiredSkillDao;
     }
 
-    /**
-     * La lista di <b>tutti</b> i cani ({@link AdminDogItem}), da una sola query con {@code breed} +
-     * {@code owner} già caricati (no N+1). Nessuno scoping owner: l'admin vede tutto il club.
-     */
+    /** Tutti i cani, con razza e proprietario caricati nella stessa query (niente N+1). */
     @GetMapping("/dog/list")
     public List<AdminDogItem> list() {
         return dogDao.findAllForAdmin().stream()
@@ -61,11 +47,7 @@ public class AdminDogController {
                 .toList();
     }
 
-    /**
-     * La fiche di un cane ({@link AdminDogDetail}): informations + proprietario (con recapiti),
-     * historique des cours e competenze acquisite, ciascuno da una query mirata (tre in tutto, no
-     * N+1). Cane inesistente → <b>404</b>. Nessun 403 owner-based: l'admin vede tutti i cani.
-     */
+    /** Dettaglio di un cane: info, proprietario, storico corsi e competenze (3 query). 404 se non esiste. */
     @GetMapping("/dog/detail/{id}")
     public AdminDogDetail detail(@PathVariable int id) {
         Dog dog = dogDao.findByIdForAdmin(id)

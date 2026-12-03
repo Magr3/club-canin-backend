@@ -19,9 +19,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Ticket 11 — BANNED interdetto all'autenticazione. Verifica il gate isEnabled():
- * login rifiutato per un BANNED, effetto immediato anche su un token gia emesso (il filtro
- * ricarica l'utente dal DB a ogni richiesta), SUSPENDED/ACTIVE restano autenticabili.
+ * Un socio BANNED non può fare login, e anche un token già emesso smette di funzionare
+ * (il filtro ricarica l'utente a ogni richiesta). SUSPENDED e ACTIVE possono fare login.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -67,7 +66,7 @@ class BannedAccountAuthenticationTest {
     @Test
     void active_member_can_login() throws Exception {
         register("active@test.fr");
-        login("active@test.fr"); // 200 asserito nell'helper
+        login("active@test.fr");
     }
 
     @Test
@@ -75,9 +74,9 @@ class BannedAccountAuthenticationTest {
         register("suspended@test.fr");
         setStatus("suspended@test.fr", MemberStatus.SUSPENDED);
 
-        String token = login("suspended@test.fr"); // login 200: sospeso, non disabilitato
+        String token = login("suspended@test.fr"); // sospeso ma può fare login
         mockMvc.perform(get("/reservation").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()); // lettura autenticata intatta
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -90,17 +89,17 @@ class BannedAccountAuthenticationTest {
                         .content("""
                                 {"email":"banned@test.fr","password":"password123"}
                                 """))
-                .andExpect(status().isUnauthorized()); // DisabledException -> 401
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void ban_after_token_issued_is_rejected_on_next_request() throws Exception {
         register("later-banned@test.fr");
-        String token = login("later-banned@test.fr"); // token emesso da ACTIVE
+        String token = login("later-banned@test.fr"); // token preso quando era ACTIVE
 
-        setStatus("later-banned@test.fr", MemberStatus.BANNED); // bandito dopo
+        setStatus("later-banned@test.fr", MemberStatus.BANNED); // poi viene bannato
 
-        // il filtro ricarica dal DB -> isEnabled() false -> 401 anche col token valido
+        // il filtro ricarica l'utente dal DB -> 401 anche con un token valido
         mockMvc.perform(get("/reservation").header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
     }

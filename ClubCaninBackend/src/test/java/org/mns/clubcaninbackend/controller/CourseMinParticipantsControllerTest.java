@@ -31,16 +31,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione del <b>contratto {@code minParticipants} su POST/PUT {@code /course}</b> (bug 38).
- * {@code minParticipants} è un campo non modificabile dall'admin (D7: dichiarato ma mai applicato; il form
- * non lo raccoglie), quindi <b>non</b> è richiesto nel body: chiederlo {@code @NotNull} rifiutava (400) i
- * body reali del FE (creazione, modifica, annullamento séance — 37g/37h). Qui si esercita la
- * bean-validation <b>vera</b> (non mockata come i test Vitest, che avevano mascherato il difetto):
- * <ul>
- *   <li>alla creazione, se assente, il server lo defaulta (colonna NOT NULL);</li>
- *   <li>all'update, il body non lo porta e il server preserva il valore persistito (come {@code courseType}).</li>
- * </ul>
- * Token admin emesso via login; dati creati via DAO nel profilo test (H2), come negli altri test controller.
+ * minParticipants non è nel form: POST e PUT /course senza questo campo devono funzionare.
+ * In creazione il server mette un default, in update tiene il valore del DB.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -91,7 +83,7 @@ class CourseMinParticipantsControllerTest {
         courseTypeDao.save(courseType);
     }
 
-    // ---- POST senza minParticipants → 201, defaultato (colonna NOT NULL) ----
+    // ---- POST senza minParticipants -> 201 con default ----
 
     @Test
     void creating_a_course_without_min_participants_succeeds_and_defaults_it() throws Exception {
@@ -111,7 +103,7 @@ class CourseMinParticipantsControllerTest {
         assertThat(courseDao.findById(id).orElseThrow().getMinParticipants()).isEqualTo(1);
     }
 
-    // ---- PUT senza minParticipants → 200, valore persistito preservato (non azzerato, non ridefaultato) ----
+    // ---- PUT senza minParticipants -> 200, valore del DB conservato ----
 
     @Test
     void updating_a_course_without_min_participants_preserves_the_persisted_value() throws Exception {
@@ -126,7 +118,7 @@ class CourseMinParticipantsControllerTest {
         course.setCourseType(courseType);
         courseDao.save(course);
 
-        // Body senza minParticipants (quello che invia il FE): riprogrammazione mantenendo OPEN.
+        // Body come lo manda il frontend, senza minParticipants.
         String body = """
                 {"date":"%s","courseStatus":"OPEN","maxParticipants":8,
                  "startTime":"09:00:00","endTime":"10:00:00","coach":{"id":%d}}
@@ -138,7 +130,7 @@ class CourseMinParticipantsControllerTest {
                         .content(body))
                 .andExpect(status().isOk());
 
-        // Preservato dal record persistito (5), non nullo né ridefaultato a 1.
+        // Resta 5, il valore salvato.
         assertThat(courseDao.findById(course.getId()).orElseThrow().getMinParticipants()).isEqualTo(5);
     }
 

@@ -10,24 +10,17 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Unit test puri (niente Spring, niente DB) della regola d'accesso della messaggistica:
- * <b>matrice destinatari</b> + canonicita' admin + <b>B1</b> (scoping coach in apertura)
- * ({@link MessagePolicy#evaluateStart}) e <b>partecipazione</b> ({@link MessagePolicy#evaluateAccess}).
- * Ogni test isola un caso.
- */
+/** Test unitari di MessagePolicy: chi può scrivere a chi e chi può leggere una conversazione. */
 class MessagePolicyTest {
 
     private static final int CANONICAL_ADMIN_ID = 100;
 
-    /** Nessun allievo raggiungibile: passato quando il caller non e' coach (fatto ignorato dalla matrice). */
+    /** Nessun allievo (per chi non è coach). */
     private static final Set<Integer> NO_PUPILS = Set.of();
 
     private final MessagePolicy policy = new MessagePolicy();
 
-    // ---- attori di comodo ----
-
-    private Member member(int id) {
+private Member member(int id) {
         Member m = new Member();
         m.setId(id);
         m.setIsAdmin(false);
@@ -41,7 +34,6 @@ class MessagePolicyTest {
         return c;
     }
 
-    /** Admin = bare AppUser con isAdmin=true (come nel seed). */
     private AppUser admin(int id) {
         AppUser a = new AppUser();
         a.setId(id);
@@ -56,7 +48,7 @@ class MessagePolicyTest {
         return t;
     }
 
-    // ---- evaluateStart: matrice destinatari ----
+    // ---- evaluateStart: chi può scrivere a chi ----
 
     @Test
     void member_to_coach_is_allowed() {
@@ -100,7 +92,7 @@ class MessagePolicyTest {
                 .isEmpty();
     }
 
-    // ---- evaluateStart: B1, scoping coach in apertura ----
+    // ---- evaluateStart: un coach solo ai suoi allievi ----
 
     @Test
     void coach_to_own_pupil_is_allowed() {
@@ -124,7 +116,7 @@ class MessagePolicyTest {
                 .isEmpty();
     }
 
-    // ---- evaluateAccess: partecipazione ----
+    // ---- evaluateAccess ----
 
     @Test
     void participant_low_can_access() {

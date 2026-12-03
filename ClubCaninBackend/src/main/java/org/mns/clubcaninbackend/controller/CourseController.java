@@ -61,16 +61,14 @@ public class CourseController {
         this.courseCancellationService = courseCancellationService;
     }
 
-    /** L'id del coach di destinazione dal corpo della richiesta, o null se assente. */
     private static Integer coachIdOf(Course course) {
         Coach coach = course.getCoach();
         return coach == null ? null : coach.getId();
     }
 
     /**
-     * Il numero di prenotazioni CONFIRMED per corso, da UNA query aggregata (no N+1): base
-     * dell'occupazione condivisa da catalogo ({@code freePlaces}) e planning ({@code confirmedCount}).
-     * I corsi senza CONFIRMED non compaiono nella mappa (default 0 lato chiamante).
+     * Numero di prenotazioni CONFIRMED per corso, con una sola query (niente N+1).
+     * I corsi senza prenotazioni non sono nella mappa: il chiamante usa 0.
      */
     private Map<Integer, Long> confirmedCountByCourse() {
         return reservationDao.countConfirmedByCourse().stream()
@@ -78,10 +76,7 @@ public class CourseController {
                         CourseConfirmedCount::getCourseId, CourseConfirmedCount::getConfirmedCount));
     }
 
-    /**
-     * Il Coach autenticato. Un account non-Coach (Member/admin) non ha un planning da coach: 403.
-     * Simmetrico a {@code currentMember} lato prenotazioni (che fa 403 sui non-Membre).
-     */
+    /** Coach loggato. Se l'utente non è un coach -> 403. */
     private Coach currentCoach(AppUserDetails principal) {
         AppUser appUser = principal.getAppUser();
         if (!(appUser instanceof Coach coach)) {
@@ -90,13 +85,7 @@ public class CourseController {
         return coach;
     }
 
-    /**
-     * Il planning del coach autenticato (caso d'uso C2, «consulter son planning»): le sole seance
-     * che anima ({@code course.coach == chiamante}), scoped dal token (anti-IDOR) e ordinate per
-     * data/ora. Projection dedicata {@link CoachCourseItem}: mai l'entita {@code Course} nuda, ne
-     * partecipanti/proprietari (RGPD). L'occupazione ({@code confirmedCount}) viene da UNA query
-     * aggregata di conteggio (no N+1), come il catalogo, poi mappata per corso.
-     */
+    /** Planning del coach loggato: solo le sue séance, prese dal token (anti-IDOR), ordinate per data/ora. */
     @GetMapping("/course/mine")
     public List<CoachCourseItem> getMyPlanning(@AuthenticationPrincipal AppUserDetails principal) {
         Coach coach = currentCoach(principal);
@@ -110,14 +99,8 @@ public class CourseController {
     }
 
     /**
-     * I partecipanti di una séance del coach chiamante (casi d'uso C3/C4, scheda séance). È il punto
-     * RGPD più pesante del progetto: il coach vede dati personali di <b>terzi</b> (cane +
-     * proprietario), esposti come <b>scelta a finalità dichiarata</b> — sicurezza pedagogica in
-     * sessione — via una projection dedicata ({@link SeanceParticipantsView}), mai l'entità nuda.
-     * Solo il coach <b>titolare</b> ({@code course.coach == chiamante}) legge: un non-Coach o un
-     * coach terzo → 403 (anti-IDOR, stesso pattern dei {@code currentMember}); séance inesistente →
-     * 404. Compaiono i soli partecipanti <b>CONFIRMED</b> (una CANCELLED ha liberato il posto). Due
-     * query aggregate (prenotazioni con cane, competenze dei cani), nessun N+1.
+     * Partecipanti di una séance, visibili solo al coach della séance (altrimenti 403, 404 se non esiste).
+     * Solo le prenotazioni CONFIRMED. Il coach vede dati di altre persone, quindi uso un DTO con il minimo indispensabile (RGPD).
      */
     @GetMapping("/course/{id}/participants")
     public SeanceParticipantsView getParticipants(@PathVariable int id,
@@ -144,15 +127,9 @@ public class CourseController {
     }
 
     /**
-     * Catalogo pubblico (nessun login): elenco delle sole seance <b>non ancora consumate</b>
-     * ({@code date >= oggi}, oggi incluso — {@link CourseDao#findUpcoming}) in forma data-minimized,
-     * con {@code freePlaces = maxParticipants - CONFIRMED} calcolato server-side. Le passate sono
-     * storia, materia dell'admin ({@code /course/list}), non del socio: il catalogo mostra solo le
-     * séance non ancora passate. Il filtro e' sulla <b>data</b>, non sullo stato: una séance futura
-     * {@code CANCELLED} compare comunque (sara' {@code BookingPolicy} a rifiutarne la prenotazione),
-     * a differenza della direzione «filtro per stato» scartata. Non espone partecipanti ne
-     * proprietari (RGPD). I posti liberi vengono da
-     * UNA query aggregata di conteggio (no N+1), poi mappata per corso.
+     * Catalogo pubblico, senza login: solo le séance di oggi o future, con i posti liberi calcolati dal server.
+     * Filtro sulla data e non sullo stato: una séance annullata compare comunque, è BookingPolicy a rifiutare la prenotazione.
+     * Nessun dato su partecipanti o proprietari.
      */
     @GetMapping("/course/catalogue")
     public List<CatalogueItem> getCatalogue() {
@@ -165,15 +142,8 @@ public class CourseController {
     }
 
     /**
-     * Vista di gestione dell'admin (maquette {@code 04}, caso d'uso A9): <b>tutte</b> le seance —
-     * passate <b>e</b> future, in ogni stato — con l'occupazione «occupati/max»
-     * ({@code confirmedCount}/{@code maxParticipants}). Superficie <b>distinta</b> dal catalogo
-     * pubblico ({@code /course/catalogue}, che resta scoping-pubblico-futuro con {@code freePlaces}):
-     * l'admin ha bisogno dello storico, il socio no. Projection dedicata {@link AdminCourseItem}, mai
-     * l'entita {@code Course} nuda ne partecipanti/proprietari (RGPD). Filtri opzionali: {@code status}
-     * (enum reale) e {@code coachId} (serve la sezione «Planning» della fiche coach del 37e — evita un
-     * endpoint separato). L'occupazione viene da UNA query aggregata di conteggio (no N+1), come il
-     * catalogo, poi mappata per corso.
+     * Vista admin: tutte le séance (passate e future, ogni stato) con posti occupati/max.
+     * Filtri opzionali status e coachId (coachId serve al planning nella scheda del coach).
      */
     @GetMapping("/course/list")
     @IsAdmin
@@ -192,11 +162,11 @@ public class CourseController {
     @JsonView(CourseView.Detail.class)
     public ResponseEntity<Course> createCourse(@RequestBody @Validated(Course.OnCreate.class) Course courseToInsert) {
         courseToInsert.setId(null);
-        // minParticipants non e' raccolto dal form (D7, mai applicato): default neutro se assente (colonna NOT NULL).
+        // minParticipants non è nel form ma la colonna è NOT NULL: metto un default.
         if (courseToInsert.getMinParticipants() == null) {
             courseToInsert.setMinParticipants(1);
         }
-        // Un coach INACTIVE non e' assegnabile a una nuova seance (422): invariante server-side.
+        // Un coach INACTIVE non può avere nuove séance (422).
         coachLifecycleService.assertAssignable(coachIdOf(courseToInsert));
         courseDao.save(courseToInsert);
         return new ResponseEntity<>(courseToInsert, HttpStatus.CREATED);
@@ -224,11 +194,8 @@ public class CourseController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
 
-        // Capienza: maxParticipants non puo' scendere sotto le prenotazioni gia' CONFIRMED. Senza questa
-        // guardia l'admin poteva portare una seance piena da 8 a 3 e produrre un'occupazione impossibile
-        // («6/3» nella lista) e freePlaces NEGATIVO nel catalogo pubblico (CatalogueItem: max - confirmed,
-        // senza clamp). Si difende l'invariante in scrittura: clampare in lettura avrebbe solo nascosto
-        // il dato incoerente. Nessuna prenotazione confermata viene mai espulsa per far posto.
+        // maxParticipants non può scendere sotto le prenotazioni già confermate,
+        // altrimenti avremmo "6/3" in lista e posti liberi negativi nel catalogo.
         long confirmed = reservationDao.countByCourseAndStatus(id, ReservationStatus.CONFIRMED);
         if (courseToUpdate.getMaxParticipants() != null && courseToUpdate.getMaxParticipants() < confirmed) {
             throw new CourseCapacityException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -236,28 +203,24 @@ public class CourseController {
                             .formatted(courseToUpdate.getMaxParticipants(), confirmed));
         }
 
-        // Guardia solo se il coach cambia davvero: un coach INACTIVE non e' assegnabile (422). Non si
-        // blocca l'editing di un corso storico che conserva il suo coach (poi divenuto INACTIVE).
+        // Controllo il coach solo se cambia: una vecchia séance può tenere un coach diventato INACTIVE.
         Integer newCoachId = coachIdOf(courseToUpdate);
         if (!Objects.equals(newCoachId, coachIdOf(optionalCourse.get()))) {
             coachLifecycleService.assertAssignable(newCoachId);
         }
 
-        // Stato e data dal record DB prima di sovrascrivere: la cascata scatta sulla transizione (->
-        // CANCELLED da uno stato diverso), non sullo stato finale; la data persistita e autorevole per
-        // il «gia passata» (il body potrebbe portare una data spostata in avanti).
+        // Stato e data letti dal DB prima di sovrascrivere: l'annullamento a cascata parte solo sul passaggio a CANCELLED,
+        // e per dire se la séance è passata mi fido della data salvata, non di quella del body.
         CourseStatus previousStatus = optionalCourse.get().getCourseStatus();
         LocalDate persistedDate = optionalCourse.get().getDate();
 
         courseToUpdate.setId(id);
-        // courseType è immutabile: per cambiare tipo si ricrea il corso
+        // Il tipo di corso non si cambia: per cambiarlo si crea un nuovo corso.
         courseToUpdate.setCourseType(optionalCourse.get().getCourseType());
-        // minParticipants non è modificabile (D7): preservato dal record come courseType, ignorato dal body.
         courseToUpdate.setMinParticipants(optionalCourse.get().getMinParticipants());
 
-        // Unico punto di transizione di courseStatus: persistenza e cascata di annullamento delle
-        // prenotazioni CONFIRMED vivono nel metier (stessa transazione), mai inline qui. Il conteggio
-        // esce nel body 200 (0 se la cascata non scatta), cosi l'admin sa quanti soci ha colpito.
+        // Il service salva e annulla le prenotazioni nella stessa transazione.
+        // Restituisco quante prenotazioni sono state annullate, così l'admin lo sa.
         int cancelledReservations = courseCancellationService.applyStatusTransition(
                 courseToUpdate, previousStatus, persistedDate);
         CourseUpdateResult result =

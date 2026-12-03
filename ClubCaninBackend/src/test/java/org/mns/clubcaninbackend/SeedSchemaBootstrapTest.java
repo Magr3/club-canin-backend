@@ -17,25 +17,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Guardia anti-deriva <b>seed ↔ schema</b> (bug 39). A differenza di tutti gli altri test — che girano su
- * <b>H2 con {@code spring.sql.init.mode=never}</b> e quindi <b>non caricano {@code data.sql}</b> — questa
- * avvia il contesto reale (schema {@code create-drop} dalle entità + seed {@code data.sql}) contro un
- * <b>Postgres usa-e-getta</b> via Testcontainers. È l'unico punto in cui lo schema reale incontra il seed reale.
- *
- * <p>Il solo avvio del contesto coglie i {@code NOT NULL} mancanti nel seed (il difetto 39: {@code coach.status}
- * aggiunto dal 16 e mai seedato → il boot falliva). In più i <b>conteggi per tabella</b> fanno rosso se una riga
- * del seed viene persa o duplicata, non solo se manca una colonna.
- *
- * <p>Nessun {@code @ActiveProfiles("test")}: userebbe H2 e {@code init.mode=never}, cioè il buco stesso. Qui vale
- * il profilo di default ({@code ddl-auto=create-drop}, {@code sql.init.mode=always}, {@code defer=true}), con la
- * connessione dirottata sul container da {@code @ServiceConnection}.
- *
- * <p><b>Richiede Docker.</b> {@code disabledWithoutDocker = true} rende la dipendenza <b>dichiarata</b>: senza un
- * daemon la classe viene <b>saltata</b> (skipped) e la build resta verde, invece di fallire con
- * {@code IllegalStateException: Could not find a valid Docker environment} — una suite rossa per assenza di Docker
- * sembra un difetto del codice e non lo è. Il rovescio va letto: <b>quando è saltata, il seed non è verificato su
- * quella macchina</b>, e nessun altro test lo verifica (gli altri girano su H2 con {@code sql.init.mode=never}).
- * Per questo il nome del test dice cosa si perde saltandolo, e il conteggio «Skipped: 1» va guardato.
+ * Avvia l'app con PostgreSQL vero (Testcontainers) e carica data.sql.
+ * Gli altri test usano H2 senza data.sql, quindi solo qui si vede se il seed è compatibile con lo schema
+ * (es. una colonna NOT NULL aggiunta e non riempita nel seed).
+ * Niente @ActiveProfiles("test"): userebbe H2 e salterebbe proprio il seed.
  */
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
@@ -48,10 +33,7 @@ class SeedSchemaBootstrapTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    /**
-     * Conteggi attesi per tabella (censimento del seed, 31 lug 2026). Aggiornali <b>deliberatamente</b> quando
-     * cambi {@code data.sql}: è il punto — la divergenza silenziosa diventa un rosso, non un falso verde.
-     */
+    /** Righe attese per tabella: da aggiornare quando si modifica data.sql. */
     private static final Map<String, Integer> EXPECTED_ROWS = new LinkedHashMap<>() {{
         put("app_user", 14);
         put("member", 8);
@@ -75,15 +57,8 @@ class SeedSchemaBootstrapTest {
     }
 
     /**
-     * Il seed deve popolare la <b>settimana corrente</b>. Senza questo, il riquadro « Cette semaine » del
-     * tableau de bord coach apre su <b>0 / 0 / 0 %</b>: il calcolo è corretto (lun→dim, {@code weekBounds}
-     * in {@code coach/dashboard.ts}) ma non ha nulla da contare, perché tutte le séance stavano a +60/+70
-     * giorni. È la prima schermata dopo il login coach — un difetto di jeu d'essai, non di codice, che però
-     * si vede come se fosse di codice.
-     *
-     * <p>Le bornes sono ricalcolate <b>qui in Java</b> (lunedì→domenica ISO, come il frontend) invece di
-     * riusare la {@code date_trunc('week', ...)} del seed: un'asserzione che riusasse la stessa espressione
-     * del codice sotto test sarebbe una tautologia.
+     * Il seed deve avere séance nella settimana corrente, altrimenti la dashboard del coach mostra 0.
+     * Calcolo lunedì e domenica in Java invece di riusare date_trunc del seed, per non testare il codice con se stesso.
      */
     @Test
     void il_seed_popola_la_settimana_corrente_del_coach_RICHIEDE_DOCKER() {
@@ -101,9 +76,8 @@ class SeedSchemaBootstrapTest {
     }
 
     /**
-     * Il gesto-vetrina dell'area coach — <i>valider une compétence</i> — ha bisogno di un bersaglio: una
-     * séance <b>OPEN</b>, <b>non passata</b>, <b>nella settimana corrente</b> e con almeno un cane
-     * <b>CONFIRMED</b>. Senza, la scheda séance della demo è vuota e non c'è nulla da validare.
+     * Ci deve essere una séance OPEN di questa settimana con almeno un cane CONFIRMED,
+     * altrimenti nella demo il coach non ha niente da validare.
      */
     @Test
     void la_settimana_corrente_offre_una_seance_con_inscrits_da_validare_RICHIEDE_DOCKER() {

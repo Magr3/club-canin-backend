@@ -45,12 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione della <b>cascata di annullamento alla sospensione/bannissement</b> (ticket 15):
- * portando un membre a SUSPENDED/BANNED via {@code PUT /member/{id}} (l'unico punto di transizione),
- * tutte le sue prenotazioni non ancora consumate ({@code course.date >= oggi}, oggi incluso) non
- * annullate passano a CANCELLED nella stessa transazione — le passate restano storia, e
- * {@code freePlaces} si aggiorna da se (conta solo le CONFIRMED). Dati creati via DAO nel profilo
- * test (H2); token admin emesso via login, come negli altri test controller.
+ * Test della sospensione/ban di un socio con PUT /member/{id}: le sue prenotazioni da oggi in poi
+ * passano a CANCELLED nella stessa transazione, quelle passate restano.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -125,20 +121,12 @@ class MemberControllerTest {
         dog = createDog();
     }
 
-    // ---- unicita' dell'email in create: 409, non 500 ----
+    // ---- email già usata: 409 e non 500 ----
 
-    /**
-     * <b>Il difetto.</b> {@code POST /member} non verificava l'unicita' dell'email (a differenza di
-     * {@code POST /api/auth/register}), quindi la violazione dell'indice UNIQUE su {@code app_user.email}
-     * risaliva come {@code DataIntegrityViolationException} che il {@code DataIntegrityExceptionHandler}
-     * <b>rilancia</b> deliberatamente per le violazioni non-FK &rarr; <b>500</b>. Il formulaire admin ha da
-     * sempre un ramo {@code 409} «email deja utilisee» che restava <b>codice morto</b>, e l'admin leggeva un
-     * generico «La creation a echoue» con uno stack in console. Ripetere un'email e' l'errore piu' probabile
-     * di una demo.
-     */
+    /** Prima POST /member non controllava l'email e il vincolo UNIQUE del DB dava un 500. */
     @Test
     void creating_a_member_with_an_existing_email_is_conflict_not_server_error() throws Exception {
-        // owner@club.fr esiste gia' (creato nel setUp)
+        // owner@club.fr esiste già (setUp)
         mockMvc.perform(post("/member")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -148,18 +136,11 @@ class MemberControllerTest {
                                 """))
                 .andExpect(status().isConflict());
 
-        // Nessuna scrittura: il socio esistente resta l'unico su quell'email, col suo nome.
+        // Niente è stato salvato.
         assertThat(findMemberByEmail("owner@club.fr").getLastName()).isEqualTo("Curie");
     }
 
-    /**
-     * Ticket 50 : il 409 <b>non e' nudo</b>, porta il suo {@code {message}}. Il difetto era doppio e sui due
-     * lati della linea — il server non diceva la causa (409 senza corpo) e il frontend la indovinava
-     * <b>male</b>, annunciando «deja utilisee par un autre <i>adherent</i>» mentre il controllo e' su
-     * <b>tutti</b> gli AppUser. Il caso qui sotto e' proprio quello in cui il testo vecchio era falso: la
-     * collisione viene da un <b>coach</b>. Il messaggio dice «un autre compte» — il tipo di account non e'
-     * dato al chiamante, e non gli serve: gli serve sapere dove NON cercare.
-     */
+    /** Il 409 ha un messaggio. Qui l'email è di un coach, per questo il testo dice "un autre compte". */
     @Test
     void email_conflict_carries_its_cause_and_does_not_name_a_member() throws Exception {
         mockMvc.perform(post("/member")
@@ -174,10 +155,7 @@ class MemberControllerTest {
                         "Cette adresse email est déjà utilisée par un autre compte."));
     }
 
-    /**
-     * L'unicita' e' su <b>tutti</b> gli AppUser, non per sottotipo: l'email di un coach non e' riutilizzabile
-     * per un socio. Per questo il controllo va su {@code AppUserDao}, non su {@code MemberDao}.
-     */
+    /** L'email è unica su tutti gli utenti: quella di un coach non si può usare per un socio. */
     @Test
     void creating_a_member_with_an_existing_coach_email_is_conflict() throws Exception {
         mockMvc.perform(post("/member")
@@ -190,13 +168,9 @@ class MemberControllerTest {
                 .andExpect(status().isConflict());
     }
 
-    // ---- 41a: memberStatus e' server-owned (forzato ad ACTIVE in create, come isAdmin) ----
+    // ---- memberStatus lo decide il server ----
 
-    /**
-     * Difetto A (integrita', 41): lo stato nel body e' <b>ignorato</b>. Un client che fa POST /member con
-     * {@code memberStatus: BANNED} — scavalcando il form — non crea un socio bannato: il controller forza ACTIVE.
-     * Prima del fix la create persisteva lo stato del body (asimmetria con {@code isAdmin} gia' forzato a false).
-     */
+    /** Un client che manda memberStatus: BANNED crea comunque un socio ACTIVE. */
     @Test
     void post_member_ignora_lo_stato_dal_body_e_forza_active() throws Exception {
         mockMvc.perform(post("/member")
@@ -213,12 +187,7 @@ class MemberControllerTest {
         assertThat(saved.getMemberStatus()).isEqualTo(MemberStatus.ACTIVE);
     }
 
-    /**
-     * Difetto B (funzionale, 41 — gemello del 38): il payload che il FE 37d invia <b>davvero</b>
-     * ({@code CreateMemberPayload}: firstName/lastName/email/phoneNumber/password, <b>senza</b> memberStatus)
-     * deve dare 201, non 400. Prima del fix {@code @NotNull(OnCreate)} su memberStatus lo rifiutava — mascherato
-     * dai Vitest FE che mockano l'HTTP. Con {@code @NotNull} solo su OnUpdate + il forcing, il socio nasce ACTIVE.
-     */
+    /** Il body reale del frontend (senza memberStatus) deve dare 201, non 400. */
     @Test
     void post_member_col_payload_reale_del_frontend_senza_stato_da_201_e_active() throws Exception {
         mockMvc.perform(post("/member")
@@ -242,7 +211,7 @@ class MemberControllerTest {
                 .orElseThrow();
     }
 
-    // ---- test-firma (c): 2 future + 1 oggi + 1 passata ----
+    // ---- 2 future + 1 oggi + 1 passata ----
 
     @Test
     void suspension_cancels_all_upcoming_including_today_and_keeps_past() throws Exception {
@@ -255,19 +224,15 @@ class MemberControllerTest {
         reserve(today, ReservationStatus.CONFIRMED);
         reserve(past, ReservationStatus.CONFIRMED);
 
-        // Body 200: 3 posti liberati (le 2 future + oggi); la passata non conta.
+        // 3 prenotazioni annullate; quella passata no.
         assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(3);
 
-        // Le 3 non consumate annullate, la passata resta CONFIRMED (storia).
         assertThat(statusOf(future1)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(future2)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(today)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(past)).isEqualTo(ReservationStatus.CONFIRMED);
 
-        // freePlaces: +1 sui 3 corsi non-passati (8 su 8). Il posto liberato conferma l'annullamento
-        // via una superficie osservabile. La séance passata non compare nel catalogo pubblico (mostra
-        // solo le future, ticket 22): il suo posto NON liberato è già asserito sopra (past resta
-        // CONFIRMED, riga 148), non serve — né è possibile — riverificarlo dal catalogo.
+        // Le 3 séance tornano a 8 posti liberi su 8.
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(freePlaces(future1).value(8))
@@ -275,7 +240,7 @@ class MemberControllerTest {
                 .andExpect(freePlaces(today).value(8));
     }
 
-    // ---- BANNED: stesso effetto sulle non consumate ----
+    // ---- BANNED: stesso comportamento ----
 
     @Test
     void ban_cancels_upcoming_like_suspension() throws Exception {
@@ -290,7 +255,7 @@ class MemberControllerTest {
         assertThat(statusOf(past)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- boundary data: oggi annullata, ieri conservata ----
+    // ---- oggi viene annullata, ieri no ----
 
     @Test
     void boundary_today_is_cancelled_and_yesterday_is_kept() throws Exception {
@@ -299,14 +264,13 @@ class MemberControllerTest {
         reserve(today, ReservationStatus.CONFIRMED);
         reserve(yesterday, ReservationStatus.CONFIRMED);
 
-        // Solo oggi conta: yesterday e gia consumata.
         assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
 
         assertThat(statusOf(today)).isEqualTo(ReservationStatus.CANCELLED);
         assertThat(statusOf(yesterday)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- riattivazione: nessun ripristino ----
+    // ---- la riattivazione non ripristina le prenotazioni ----
 
     @Test
     void reactivation_does_not_restore_cancelled_reservations() throws Exception {
@@ -315,20 +279,19 @@ class MemberControllerTest {
         assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // ACTIVE non ricrea le iscrizioni: restano CANCELLED (il membre riprenota se c'e posto);
-        // la riattivazione non e una cascata -> 0 posti liberati.
+        // Le prenotazioni restano CANCELLED: il socio deve riprenotare.
         assertThat(suspend(owner.getId(), "ACTIVE")).isZero();
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
     }
 
-    // ---- nessuna regressione ACTIVE -> ACTIVE ----
+    // ---- ACTIVE -> ACTIVE ----
 
     @Test
     void active_to_active_update_does_not_touch_reservations() throws Exception {
         Course future = createCourse(LocalDate.now().plusDays(10));
         reserve(future, ReservationStatus.CONFIRMED);
 
-        // L'admin modifica solo l'anagrafica di un membre attivo (resta ACTIVE): 200, 0 liberati.
+        // L'admin modifica solo i dati del socio: 200, 0 annullate.
         mockMvc.perform(put("/member/" + owner.getId())
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -342,7 +305,7 @@ class MemberControllerTest {
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
-    // ---- idempotenza: ri-sospendere e un no-op ----
+    // ---- sospendere due volte ----
 
     @Test
     void re_suspending_is_idempotent_no_op() throws Exception {
@@ -351,7 +314,7 @@ class MemberControllerTest {
         assertThat(suspend(owner.getId(), "SUSPENDED")).isEqualTo(1);
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
 
-        // Seconda sospensione: la query non trova prenotazioni attive -> 0 liberati (idempotenza).
+        // La seconda volta non c'è più niente da annullare: 0.
         assertThat(suspend(owner.getId(), "SUSPENDED")).isZero();
         assertThat(statusOf(future)).isEqualTo(ReservationStatus.CANCELLED);
         mockMvc.perform(get("/course/catalogue"))
@@ -359,7 +322,7 @@ class MemberControllerTest {
                 .andExpect(freePlaces(future).value(8));
     }
 
-    // ---- canary: il body 200 non trapela il grafo Member ----
+    // ---- la risposta non contiene l'entità Member ----
 
     @Test
     void update_response_exposes_only_id_status_and_count_not_member_graph() throws Exception {
@@ -376,7 +339,6 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.id").value(owner.getId()))
                 .andExpect(jsonPath("$.memberStatus").value("SUSPENDED"))
                 .andExpect(jsonPath("$.cancelledReservations").value(1))
-                // Nessun campo del grafo Member: niente email/password/anagrafica/prenotazioni.
                 .andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.firstName").doesNotExist())
@@ -386,10 +348,7 @@ class MemberControllerTest {
 
     // ---- helper ----
 
-    /**
-     * Esegue il {@code PUT /member/{id}} di transizione e ritorna il conteggio delle prenotazioni
-     * annullate letto dal body 200 ({@code cancelledReservations}).
-     */
+    /** PUT /member/{id} con il nuovo stato; restituisce cancelledReservations. */
     private int suspend(int memberId, String status) throws Exception {
         MvcResult result = mockMvc.perform(put("/member/" + memberId)
                         .header("Authorization", "Bearer " + adminToken)

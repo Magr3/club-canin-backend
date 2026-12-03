@@ -24,16 +24,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Regressione del 41a chiusa dal 41b. Il 41a ha tolto {@code @NotNull(OnCreate)} dal campo condiviso
- * {@code AppUser.registrationDate} e l'ha forzata a {@code now()} <b>solo in {@code MemberController}</b> :
- * {@code createCoach}/{@code createUser} non la forzavano e {@code AppUser} non ha default di campo, quindi
- * un body senza data finiva in <b>500</b> (violazione {@code NOT NULL} in DB), non piu' 400. Il fix la
- * garantisce in un punto solo — un {@code @PrePersist} su {@code AppUser} — che copre ogni sotto-tipo.
- *
- * <p>Questi test inviano <b>esattamente il payload minimo</b> ({@code firstName,lastName,email,password}),
- * senza {@code registrationDate} : e' il body che un creatore di coach/user (37e a venire) invierebbe. La
- * bean-validation e' eseguita da MockMvc, quindi il percorso e' reale (validate → insert → @PrePersist).
- * Dati creati via DAO nel profilo test (H2) ; token admin emesso via login, come negli altri test.
+ * Un body senza registrationDate su POST /coach e POST /user dava 500 (NOT NULL nel DB).
+ * Ora la data la mette il @PrePersist di AppUser.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -64,7 +56,7 @@ class RegistrationDatePrePersistControllerTest {
         adminToken = login("admin@club.fr");
     }
 
-    // A — POST /coach senza registrationDate : 201 (non 500), data forzata a oggi dal @PrePersist.
+    // POST /coach senza registrationDate: 201, data = oggi.
     @Test
     void post_coach_without_registration_date_is_created_and_date_defaults_to_today() throws Exception {
         MvcResult result = mockMvc.perform(post("/coach")
@@ -79,11 +71,11 @@ class RegistrationDatePrePersistControllerTest {
 
         int id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asInt();
         assertThat(coachDao.findById(id).orElseThrow().getRegistrationDate()).isEqualTo(LocalDate.now());
-        // Coerenza col resto del ticket : lo stato nasce comunque ACTIVE.
+        // Lo stato è comunque ACTIVE.
         assertThat(coachDao.findById(id).orElseThrow().getStatus()).isEqualTo(CoachStatus.ACTIVE);
     }
 
-    // B — POST /user senza registrationDate : 201 (non 500), data forzata a oggi dal @PrePersist.
+    // POST /user senza registrationDate: 201, data = oggi.
     @Test
     void post_user_without_registration_date_is_created_and_date_defaults_to_today() throws Exception {
         MvcResult result = mockMvc.perform(post("/user")

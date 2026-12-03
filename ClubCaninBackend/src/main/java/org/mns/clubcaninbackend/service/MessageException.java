@@ -1,10 +1,6 @@
 package org.mns.clubcaninbackend.service;
 
-/**
- * Rifiuto della regola d'accesso della messaggistica: incapsula il {@link MessageRejectionReason}
- * (status HTTP + messaggio) deciso dal {@link MessagePolicy}. Mappata in risposta HTTP dal
- * {@code MessageExceptionHandler}.
- */
+/** Messaggio rifiutato: contiene il motivo (status + messaggio). */
 public class MessageException extends RuntimeException {
 
     private final MessageRejectionReason reason;

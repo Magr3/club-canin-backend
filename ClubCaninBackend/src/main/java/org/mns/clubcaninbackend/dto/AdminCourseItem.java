@@ -9,17 +9,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 /**
- * Proiezione di una seance per la <b>vista di gestione dell'admin</b> ({@code GET /course/list},
- * maquette {@code 04_cours_seances_liste}). A differenza del catalogo pubblico ({@link CatalogueItem},
- * scoping pubblico-futuro con {@code freePlaces}), qui l'admin vede <b>tutte</b> le seance — passate e
- * future, in ogni stato — con l'occupazione in forma «occupati/max» ({@code confirmedCount}/
- * {@code maxParticipants}, come la card «Places» della maquette). Superficie diversa dal catalogo,
- * non un suo allargamento.
- *
- * <p>Come le altre projection di seance non espone <b>mai</b> partecipanti ne proprietari (RGPD):
- * niente {@code reservations}, {@code owner}, {@code dog}, {@code minParticipants}, {@code password}.
- * Del {@code courseType} bastano {@code id} e {@code name} (etichetta + pallino colore lato FE); del
- * coach {@code id/firstName/lastName} (nome abbreviato + mini-avatar lato FE).
+ * Séance per la lista admin: tutte, passate e future, con posti occupati/max.
+ * Niente dati su partecipanti o proprietari.
  */
 public record AdminCourseItem(
         Integer id,
@@ -37,11 +28,6 @@ public record AdminCourseItem(
 
     public record CoachSummary(Integer id, String firstName, String lastName) {}
 
-    /**
-     * {@code confirmedCount} = # prenotazioni CONFIRMED (una CANCELLED non occupa, coerente con
-     * catalogo e planning coach); arriva gia filtrato ai soli CONFIRMED, default 0 se la seance non
-     * ne ha.
-     */
     public static AdminCourseItem of(Course course, long confirmedCount) {
         CourseType type = course.getCourseType();
         Coach coach = course.getCoach();

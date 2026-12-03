@@ -5,14 +5,9 @@ import org.mns.clubcaninbackend.model.AppUser;
 import java.time.LocalDate;
 
 /**
- * Risposta di {@code GET /profile/me}: il profilo self-service <b>role-agnostic</b> di qualunque
- * {@code AppUser} (membre, coach, admin). Espone i campi comuni piu il {@code role} derivato.
- * <p>
- * E un DTO, non l'entita nuda, per due motivi: la {@code password} ({@code WRITE_ONLY}) non puo
- * trapelare per costruzione, e il {@code role} — valore <b>derivato</b> dal tipo dell'account
- * (ADR-0002), non una colonna persistita — si espone senza aggiungere un secondo deposito del ruolo
- * sull'entita. Il {@code role} e un contratto stabile per il frontend (roleGuard + redirect
- * post-login): {@code "USER" | "COACH" | "ADMIN"}, senza il prefisso interno {@code ROLE_} di Spring.
+ * Risposta di GET /profile/me per qualsiasi ruolo.
+ * Uso un DTO per non esporre la password e per aggiungere il ruolo (USER, COACH o ADMIN),
+ * che non è una colonna ma dipende dal tipo di utente.
  */
 public record ProfileResponse(
         Integer id,

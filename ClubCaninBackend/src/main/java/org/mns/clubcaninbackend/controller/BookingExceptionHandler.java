@@ -7,11 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link BookingException} (rifiuto della regola di accettazione) nella risposta HTTP:
- * lo status del motivo (422 dominio / 403 proprieta / 409 duplicato) e un body {@code {message}}
- * col testo specifico del caso, cosi il jeu d'essai e leggibile lato utente.
- */
+/** Trasforma una BookingException nella risposta HTTP (422, 403 o 409) con il messaggio del caso. */
 @RestControllerAdvice
 public class BookingExceptionHandler {
 

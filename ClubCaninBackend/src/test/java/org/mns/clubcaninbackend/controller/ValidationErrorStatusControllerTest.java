@@ -28,31 +28,9 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Test d'integrazione sullo <b>status di un errore su endpoint autenticato</b> (bug 40). Un body invalido
- * da utente autenticato tornava <b>401</b> invece di 400: la validazione risolve a 400 via {@code sendError}
- * &rarr; parte un ERROR dispatch verso {@code /error} &rarr; il {@code JwtFilter} salta gli ERROR dispatch,
- * quindi sul {@code /error} il {@code SecurityContext} e vuoto &rarr; {@code anyRequest().authenticated()}
- * rifiuta &rarr; l'{@code authenticationEntryPoint} sovrascrive il 400 con un 401. E una <b>classe</b> di bug:
- * <i>ogni</i> errore ri-processato via {@code /error} arriva mascherato.
- *
- * <p><b>Perche container reale (RANDOM_PORT) e non MockMvc.</b> MockMvc <i>non</i> esegue l'ERROR dispatch del
- * servlet container: risolve l'eccezione a 400 nel DispatcherServlet e si ferma, quindi non riproduce affatto
- * il mascheramento a 401 e un test MockMvc su questo sarebbe verde a prescindere dal fix (il «verde mockato» che
- * ci ha gia ingannati col bug 38). Solo un container vero ri-dispatcha verso {@code /error} e fa emergere il 401,
- * quindi solo qui il test <i>prova</i> davvero che la classe e chiusa e non la singola istanza.</p>
- *
- * <p>Il fix combina l'advice sulla validazione (contratto d'errore 400 esplicito, {@code ApiError}) con
- * {@code /error} {@code permitAll} (difesa per costruzione: l'entry point non deve rispondere 401 quando sta
- * ri-processando un errore gia determinato). I quattro casi:</p>
- * <ul>
- *   <li>validazione (bean-validation) da autenticato &rarr; 400 + {@code ApiError} (copre l'advice);</li>
- *   <li>JSON sintatticamente rotto da autenticato &rarr; 400: <i>altra</i> eccezione, stesso percorso {@code /error} (copre A);</li>
- *   <li>stesso body invalido da <b>non autenticato</b> &rarr; ancora 401: il fix non ha spostato il problema;</li>
- *   <li>autenticato <b>senza permessi</b> &rarr; ancora 403: l'entry point non interferisce con l'autorizzazione.</li>
- * </ul>
- *
- * <p>Con RANDOM_PORT il server gira su un altro thread: niente {@code @Transactional} (non vedrebbe i dati non
- * committati) — i dati si creano via DAO e si ripuliscono in {@code @AfterEach}.</p>
+ * Un body non valido da un utente loggato dava 401 invece di 400: l'errore passava da /error,
+ * dove il JwtFilter non gira e la richiesta risultava non autenticata.
+ * Questi test usano un server vero (RANDOM_PORT) perché con MockMvc il passaggio da /error non avviene.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -115,7 +93,7 @@ class ValidationErrorStatusControllerTest {
         appUserDao.findByEmail(ADMIN_EMAIL).ifPresent(a -> appUserDao.deleteById(a.getId()));
     }
 
-    // ---- (advice) validazione fallita da utente autenticato -> 400 con ApiError, non 401 ----
+    // ---- body non valido, utente loggato -> 400 ----
 
     @Test
     void authenticated_admin_with_validation_error_gets_400_with_api_error() throws Exception {
@@ -125,9 +103,8 @@ class ValidationErrorStatusControllerTest {
         assertThat(objectMapper.readTree(response.getBody()).path("message").asText()).isNotBlank();
     }
 
-    // ---- (A) JSON sintatticamente rotto da utente autenticato -> 400, non 401 ----
-    // Eccezione DIVERSA (HttpMessageNotReadableException) sullo STESSO percorso /error: prova che il
-    // fix ha chiuso la classe, non solo il caso della bean-validation.
+    // ---- JSON rotto, utente loggato -> 400 ----
+    // Un'altra eccezione che passa da /error.
 
     @Test
     void authenticated_admin_with_malformed_json_gets_400_not_401() {
@@ -136,7 +113,7 @@ class ValidationErrorStatusControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
-    // ---- Non autenticato, stesso body invalido -> ancora 401 (il fix non ha spostato il problema) ----
+    // ---- senza login -> sempre 401 ----
 
     @Test
     void unauthenticated_with_invalid_body_still_gets_401() {
@@ -145,9 +122,7 @@ class ValidationErrorStatusControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    // ---- Autenticato ma senza permessi (membre su endpoint admin), body VALIDO -> ancora 403 ----
-    // Body valido cosi la validazione passa e l'unica porta che decide e l'autorizzazione: l'entry
-    // point (401) non deve interferire con l'access-denied (403).
+    // ---- loggato senza permessi, body valido -> 403 ----
 
     @Test
     void authenticated_non_admin_with_valid_body_still_gets_403() {
@@ -161,9 +136,7 @@ class ValidationErrorStatusControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    // ---- helper HTTP verso il container reale ----
-
-    private ResponseEntity<String> post(String path, String token, String body) {
+private ResponseEntity<String> post(String path, String token, String body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (token != null) {

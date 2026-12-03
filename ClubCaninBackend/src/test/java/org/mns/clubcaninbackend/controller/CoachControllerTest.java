@@ -36,13 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione del <b>ciclo di vita del coach</b> (ticket 16). La transizione {@code ACTIVE ->
- * INACTIVE} via {@code PUT /coach/{id}} (unico punto) e' rifiutata (409) se restano seance a venir
- * ({@code course.date >= oggi}, oggi incluso — stesso confine del 15), consentita (204) altrimenti;
- * le seance passate conservano il riferimento al coach (storico intatto). Un coach {@code INACTIVE}
- * non e' assegnabile a una nuova seance ({@code POST}/{@code PUT} course → 422) ma continua ad
- * autenticarsi e a usare la messaggeria (analogo del membre {@code SUSPENDED}, non del {@code BANNED}).
- * Dati creati via DAO nel profilo test (H2); token admin emesso via login, come negli altri test.
+ * Test sullo stato dei coach: un coach con séance future non si può disattivare (409),
+ * un coach INACTIVE non può avere nuove séance (422) ma può ancora fare login e usare la messaggistica.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -84,7 +79,7 @@ class CoachControllerTest {
         courseTypeDao.save(courseType);
     }
 
-    // ---- disattivazione bloccata da seance a venir (409, stato invariato) ----
+    // ---- disattivazione bloccata da séance future (409) ----
 
     @Test
     void deactivation_is_rejected_409_when_the_coach_has_upcoming_sessions() throws Exception {
@@ -96,12 +91,12 @@ class CoachControllerTest {
                 .andExpect(jsonPath("$.message").value(containsString("#" + coach.getId())))
                 .andExpect(jsonPath("$.message").value(containsString("séances à venir")));
 
-        // Stato non cambiato: resta ACTIVE.
+        // Lo stato resta ACTIVE.
         assertThat(coachDao.findById(coach.getId()).orElseThrow().getStatus())
                 .isEqualTo(CoachStatus.ACTIVE);
     }
 
-    // ---- boundary data: oggi blocca, ieri no ----
+    // ---- una séance oggi blocca, una ieri no ----
 
     @Test
     void a_session_today_blocks_deactivation_but_yesterday_does_not() throws Exception {
@@ -116,7 +111,7 @@ class CoachControllerTest {
                 .isEqualTo(CoachStatus.INACTIVE);
     }
 
-    // ---- disattivazione consentita: nessuna seance / solo passate. Storico intatto ----
+    // ---- disattivazione permessa: nessuna séance o solo passate ----
 
     @Test
     void deactivation_is_allowed_204_with_no_sessions() throws Exception {
@@ -135,14 +130,14 @@ class CoachControllerTest {
 
         setStatus(coach.getId(), "INACTIVE").andExpect(status().isNoContent());
 
-        // Il coach e' INACTIVE ma la seance passata lo referenzia ancora: storico intatto.
+        // Le séance passate tengono il riferimento al coach.
         assertThat(coachDao.findById(coach.getId()).orElseThrow().getStatus())
                 .isEqualTo(CoachStatus.INACTIVE);
         assertThat(courseDao.findById(past.getId()).orElseThrow().getCoach().getId())
                 .isEqualTo(coach.getId());
     }
 
-    // ---- idempotenza e riattivazione ----
+    // ---- stesso stato due volte e riattivazione ----
 
     @Test
     void re_deactivating_an_inactive_coach_is_idempotent() throws Exception {
@@ -158,17 +153,16 @@ class CoachControllerTest {
     void reactivation_makes_the_coach_assignable_again() throws Exception {
         Coach coach = persistCoach(CoachStatus.INACTIVE);
 
-        // INACTIVE -> ACTIVE consentito (204).
         setStatus(coach.getId(), "ACTIVE").andExpect(status().isNoContent());
         assertThat(coachDao.findById(coach.getId()).orElseThrow().getStatus())
                 .isEqualTo(CoachStatus.ACTIVE);
 
-        // ...e ora e' assegnabile a una nuova seance.
+        // ...e ora può avere nuove séance.
         createCourseRequest(coach.getId(), LocalDate.now().plusDays(5))
                 .andExpect(status().isCreated());
     }
 
-    // ---- guardia di assegnazione: POST /course ----
+    // ---- POST /course con coach INACTIVE ----
 
     @Test
     void assigning_an_inactive_coach_via_post_course_is_rejected_422() throws Exception {
@@ -187,7 +181,7 @@ class CoachControllerTest {
                 .andExpect(status().isCreated());
     }
 
-    // ---- guardia di assegnazione: PUT /course (cambio coach) ----
+    // ---- PUT /course che cambia coach ----
 
     @Test
     void changing_a_course_coach_to_an_inactive_one_via_put_is_rejected_422() throws Exception {
@@ -202,44 +196,40 @@ class CoachControllerTest {
 
     @Test
     void editing_a_past_course_that_keeps_its_now_inactive_coach_is_allowed() throws Exception {
-        // Il coach diventa INACTIVE solo senza seance a venir: la seance che lo conserva e' passata.
+        // Coach INACTIVE con una séance passata.
         Coach coach = persistCoach(CoachStatus.ACTIVE);
         Course past = persistCourse(coach, LocalDate.now().minusDays(10));
         coach.setStatus(CoachStatus.INACTIVE);
         coachDao.save(coach);
 
-        // PUT che NON cambia il coach: la guardia non scatta, l'editing storico passa (200, nessuna
-        // cascata perche lo stato resta OPEN — il contratto di PUT /course e 200 per ogni update).
+        // PUT che non cambia il coach: il controllo non scatta, 200.
         updateCourseCoach(past.getId(), coach.getId(), past.getDate())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cancelledReservations").value(0));
     }
 
-    // ---- INACTIVE non tocca il canale personale: login + messaggeria ----
+    // ---- un coach INACTIVE può fare login e usare la messaggistica ----
 
     @Test
     void an_inactive_coach_still_authenticates_and_uses_messaging() throws Exception {
         Coach coach = persistCoach(CoachStatus.INACTIVE);
 
-        // isEnabled == true: il login emette un token (INACTIVE != BANNED).
         String coachToken = login(coach.getEmail());
 
-        // La messaggeria (canale personale, «risorse del club» esclude) resta raggiungibile.
         mockMvc.perform(get("/thread").header("Authorization", "Bearer " + coachToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/contacts").header("Authorization", "Bearer " + coachToken))
                 .andExpect(status().isOk());
     }
 
-    // ---- comportamento documentato: PUT che OMETTE status vale ACTIVE (riattiva, mai disattiva) ----
+    // ---- un PUT senza status riattiva il coach ----
 
     @Test
     void put_omitting_status_reactivates_an_inactive_coach() throws Exception {
         Coach coach = persistCoach(CoachStatus.INACTIVE);
 
-        // Il default di campo (ACTIVE) fa si' che un body SENZA status valga ACTIVE: il coach viene
-        // RIATTIVATO (204), non un 400. Rischio asimmetrico e accettato: l'omissione riattiva al
-        // piu', mai disattiva — una disattivazione richiede sempre "status":"INACTIVE" esplicito.
+        // Body senza status: vale il default ACTIVE, quindi 204 e il coach viene riattivato.
+        // Per disattivare bisogna sempre mandare "status":"INACTIVE".
         mockMvc.perform(put("/coach/" + coach.getId())
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -252,15 +242,9 @@ class CoachControllerTest {
                 .isEqualTo(CoachStatus.ACTIVE);
     }
 
-    // ---- unicita' dell'email in create: 409, non 500 ----
+    // ---- email già usata: 409 e non 500 ----
 
-    /**
-     * <b>Il difetto.</b> {@code POST /coach} non verificava l'unicita' dell'email (a differenza di
-     * {@code POST /api/auth/register}), quindi la violazione dell'indice UNIQUE su {@code app_user.email}
-     * risaliva come {@code DataIntegrityViolationException} che il {@code DataIntegrityExceptionHandler}
-     * <b>rilancia</b> per le violazioni non-FK &rarr; <b>500</b>, mentre il formulaire admin aveva gia' un
-     * ramo {@code 409} rimasto codice morto.
-     */
+    /** Prima POST /coach non controllava l'email e il vincolo UNIQUE del DB dava un 500. */
     @Test
     void creating_a_coach_with_an_existing_email_is_conflict_not_server_error() throws Exception {
         mockMvc.perform(post("/coach")
@@ -271,13 +255,12 @@ class CoachControllerTest {
                                  "password":"password123"}
                                 """))
                 .andExpect(status().isConflict())
-                // Ticket 50: il 409 non e' nudo. La collisione qui viene da un ADMIN, il che rende evidente
-                // perche' il testo non puo' nominare un tipo di account.
+                // L'email è di un admin: per questo il messaggio non parla di "coach" o "adhérent".
                 .andExpect(jsonPath("$.message").value(
                         "Cette adresse email est déjà utilisée par un autre compte."));
     }
 
-    // ---- creazione: lo stato nel body e' ignorato, forzato ACTIVE ----
+    // ---- in creazione lo stato del body è ignorato ----
 
     @Test
     void post_coach_forces_active_ignoring_the_body_status() throws Exception {

@@ -6,13 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Mappa un {@link CourseCapacityException} (rifiuto della regola di capienza di una seance) nella
- * risposta HTTP: lo status della regola (422 capienza sotto le prenotazioni confermate) e un body
- * {@code {message}} col testo del caso — che riporta <b>quante</b> sono le confermate, perche' l'admin
- * possa decidere. Coerente con {@code CoachLifecycleExceptionHandler} /
- * {@code CourseCancellationExceptionHandler} / {@code BookingExceptionHandler}.
- */
+/** Trasforma una CourseCapacityException in 422. Il messaggio dice quante prenotazioni confermate ci sono. */
 @RestControllerAdvice
 public class CourseCapacityExceptionHandler {
 

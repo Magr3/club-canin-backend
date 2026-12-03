@@ -37,15 +37,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Hardening password (ticket 08a). Due garanzie:
- * <ul>
- *   <li><b>Canarino di classe</b>: la stringa {@code "password"} non compare in <em>nessun</em> body
- *       che serializzi un AppUser/sottotipo — pubblici e autenticati. Prova che {@code WRITE_ONLY}
- *       chiude l'intera superficie, non il singolo endpoint.</li>
- *   <li><b>Encode + login</b>: un account creato via {@code POST /member} (admin) e' persistito come
- *       hash BCrypt e riesce a loggarsi — prova che l'encode precede WRITE_ONLY e che le create admin
- *       non sono piu' funzionalmente rotte.</li>
- * </ul>
+ * Controlli sulla password:
+ * - la parola "password" non compare in nessuna risposta che contiene un utente (WRITE_ONLY);
+ * - un account creato con POST /member è salvato con hash BCrypt e può fare login.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -72,7 +66,7 @@ class PasswordHardeningControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // MEMBER (proprietario) via register: possiede un cane -> copre /dog e /dog/{id}.
+        // Socio con un cane (per testare /dog e /dog/{id}).
         memberToken = registerAndLogin("member@club.fr");
         memberId = appUserDao.findByEmail("member@club.fr").orElseThrow().getId();
 
@@ -96,7 +90,7 @@ class PasswordHardeningControllerTest {
         appUserDao.save(admin);
         adminToken = login("admin@club.fr");
 
-        // Un corso col coach -> /course/catalogue serializza il coach nel sottografo.
+        // Corso con coach (il catalogo mostra il coach).
         CourseType adultType = new CourseType();
         adultType.setName("Adulte");
         adultType.setDescription("Cours pour chien adulte");
@@ -115,14 +109,13 @@ class PasswordHardeningControllerTest {
         course.setCourseType(adultType);
         courseDao.save(course);
 
-        // Un cane del member -> /dog e /dog/{id} serializzano owner(Member).
         Breed breed = new Breed();
         breed.setName("Labrador");
         int breedId = breedDao.save(breed).getId();
         dogId = createDog(memberToken, breedId);
     }
 
-    // ---- canarino: "password" assente da ogni body che serializza un AppUser ----
+    // ---- "password" non compare in nessuna risposta ----
 
     @Test
     void course_catalogue_body_has_no_password() throws Exception {
@@ -153,20 +146,16 @@ class PasswordHardeningControllerTest {
         assertNoPassword(get("/dog/" + dogId).header("Authorization", "Bearer " + memberToken));
     }
 
-    // ---- GET /course/{id} rimosso: nessun handler GET sul path ----
+    // ---- GET /course/{id} non esiste più ----
 
     @Test
     void course_by_id_get_is_removed() throws Exception {
-        // La GET non ha piu' handler; il path /course/{id} resta pero' mappato su PUT/DELETE (admin),
-        // quindi una GET produce 405 (Method Not Allowed), non 404. In entrambi i casi la lettura del
-        // dettaglio corso (che serializzava reservations sotto view Detail) e' sparita.
-        // Autenticato: la sicurezza non corto-circuita (il path non e' piu' sotto il permitAll pubblico,
-        // che ora copre solo /catalogue e /list), cosi' il 405 riflette il routing, non l'auth.
+        // Il path esiste per PUT/DELETE, quindi una GET dà 405 e non 404.
         mockMvc.perform(get("/course/1").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isMethodNotAllowed());
     }
 
-    // ---- encode + login: create admin non piu' rotta ----
+    // ---- creazione da admin + login ----
 
     @Test
     void member_created_via_admin_is_hashed_and_can_login() throws Exception {
@@ -183,12 +172,11 @@ class PasswordHardeningControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(content().string(not(containsString("password"))));
 
-        // In DB la password e' un hash BCrypt, non il chiaro.
+        // Nel DB la password è un hash BCrypt.
         AppUser saved = appUserDao.findByEmail(email).orElseThrow();
         assertThat(saved.getPassword()).startsWith("$2a$");
         assertThat(saved.getPassword()).isNotEqualTo(PASSWORD);
 
-        // E l'account puo' loggarsi (il difetto latente e' chiuso).
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)))

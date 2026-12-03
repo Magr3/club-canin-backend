@@ -45,15 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sulla lista prenotazioni dell'admin (ticket 35): {@code GET /reservation/list}
- * (maquette {@code 07}). Verifica: la projection a finalità dichiarata (gestione amministrativa —
- * identità proprietario, nome/età cane, id/tipo/data séance, {@code reservationStatus} reale); i
- * filtri opzionali e combinabili {@code ?courseId}/{@code ?memberId}/{@code ?status}; il gating
- * {@code @IsAdmin} (403 membre, 401 anonimo — chiude la falla dell'hardening 02); il canary anti-leak
- * (niente {@code password}, grafo entità o {@code comment}); una CONFIRMED su séance passata presente
- * col suo stato reale (la «Terminée» è derivata dal FE, non un valore d'enum); e — canary di non
- * regressione — che gli endpoint owner-scoped restino invariati. Account creati via DAO + login (H2),
- * come in {@link AdminDogControllerTest}.
+ * Test di GET /reservation/list (admin): contenuto della risposta, filtri combinabili,
+ * 403 per un socio e 401 senza login, nessun dato sensibile nel JSON.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -110,7 +103,7 @@ class AdminReservationControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- forma della projection ----
+    // ---- contenuto ----
 
     @Test
     void list_returns_reservations_with_item_fields() throws Exception {
@@ -147,7 +140,7 @@ class AdminReservationControllerTest {
                 .andExpect(jsonPath("$.length()").value(2));
     }
 
-    // ---- filtri opzionali e combinabili ----
+    // ---- filtri ----
 
     @Test
     void list_filters_by_course() throws Exception {
@@ -198,7 +191,7 @@ class AdminReservationControllerTest {
         Dog nala = createDog(owner, "Nala");
         Course course = createCourse(LocalDate.of(2026, 3, 29), LocalTime.of(13, 30), CourseStatus.OPEN);
         reserve(course, nala, ReservationStatus.CONFIRMED);
-        // stessa séance, stesso socio, ma stato diverso: solo la CONFIRMED passa i tre filtri insieme
+        // stessa séance e stesso socio ma stato diverso: passa solo la CONFIRMED
         Dog fido = createDog(owner, "Fido");
         reserve(course, fido, ReservationStatus.CANCELLED);
 
@@ -209,7 +202,7 @@ class AdminReservationControllerTest {
                 .andExpect(jsonPath("$[0].reservationStatus").value("CONFIRMED"));
     }
 
-    // ---- «Terminée» è derivata: la CONFIRMED su séance passata resta CONFIRMED ----
+    // ---- "Terminée" la calcola il frontend ----
 
     @Test
     void list_keeps_confirmed_status_on_past_course() throws Exception {
@@ -220,12 +213,12 @@ class AdminReservationControllerTest {
         getList(adminToken, "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                // nessuno stato «Terminée» d'enum: resta CONFIRMED, la label la deriva il FE dalla data
+                // lo stato resta CONFIRMED anche se la séance è passata
                 .andExpect(jsonPath("$[0].reservationStatus").value("CONFIRMED"))
                 .andExpect(jsonPath("$[0].course.date").value("2020-01-01"));
     }
 
-    // ---- gating @IsAdmin (chiude la falla hardening 02) ----
+    // ---- permessi ----
 
     @Test
     void list_for_member_is_forbidden() throws Exception {
@@ -237,7 +230,7 @@ class AdminReservationControllerTest {
         mockMvc.perform(get("/reservation/list")).andExpect(status().isUnauthorized());
     }
 
-    // ---- canary anti-leak ----
+    // ---- niente dati sensibili ----
 
     @Test
     void list_never_leaks_password_or_raw_graph() throws Exception {
@@ -252,12 +245,12 @@ class AdminReservationControllerTest {
                 .andExpect(jsonPath("$[0].owner.reservations").doesNotExist())
                 .andExpect(jsonPath("$[0].dog.reservations").doesNotExist())
                 .andExpect(jsonPath("$[0].owner.email").doesNotExist())
-                // la nota di prenotazione non è esposta (la colonna «Commentaire coach» è omessa)
+                // il commento della prenotazione non è esposto
                 .andExpect(jsonPath("$..comment").doesNotExist())
                 .andExpect(content().string(not(containsString("member@club.fr"))));
     }
 
-    // ---- non regressione: gli endpoint owner-scoped restano invariati ----
+    // ---- il socio vede ancora le sue prenotazioni ----
 
     @Test
     void member_reservation_endpoint_is_unaffected() throws Exception {
@@ -265,7 +258,6 @@ class AdminReservationControllerTest {
         Course course = createCourse(LocalDate.of(2026, 3, 29), LocalTime.of(13, 30), CourseStatus.OPEN);
         reserve(course, nala, ReservationStatus.CONFIRMED);
 
-        // il socio continua a leggere le proprie prenotazioni su GET /reservation (nessuna regressione)
         mockMvc.perform(get("/reservation").header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));

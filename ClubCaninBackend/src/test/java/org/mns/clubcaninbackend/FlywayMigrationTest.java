@@ -16,27 +16,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Guardia anti-deriva <b>migration ↔ entità</b>, gemella di {@link SeedSchemaBootstrapTest} (che sorveglia
- * invece <i>seed ↔ schema</i>).
- *
- * <p><b>Cosa dimostra.</b> Avvia il profilo <b>{@code prod}</b> — quello vero, non una configurazione da test —
- * contro un Postgres usa-e-getta <b>vuoto</b>. Lì {@code ddl-auto=validate}: Hibernate non crea più nulla, si
- * limita a confrontare le entità con lo schema che trova. Quindi il <b>solo avvio del contesto</b> è
- * l'asserzione principale: se {@code V1__baseline_schema.sql} e le {@code @Entity} divergono anche di una
- * colonna, il contesto <b>non parte</b> e il test è rosso.
- *
- * <p><b>Perché serve.</b> In sviluppo la deriva è invisibile: {@code create-drop} rigenera lo schema
- * <i>dalle entità</i>, quindi aggiungere un campo e dimenticare la migration funziona benissimo in locale e
- * rompe solo il giorno del deploy. Questo test sposta quel fallimento in CI, dove costa qualche secondo
- * invece di una messa in produzione.
- *
- * <p><b>Quando diventa rosso, cosa fare.</b> Non modificare {@code V1__baseline_schema.sql}: Flyway ne
- * verifica il checksum e una migration già applicata è immutabile. Si aggiunge un {@code V2__...sql} che
- * porta lo schema dove le entità lo vogliono.
- *
- * <p><b>Richiede Docker</b>, con la stessa convenzione di {@code SeedSchemaBootstrapTest}: senza daemon la
- * classe è <b>saltata</b> e la build resta verde. Il rovescio va letto — quando è saltata, la corrispondenza
- * migration/entità non è verificata su quella macchina, e nessun altro test la copre.
+ * Verifica che la migration Flyway e le entità JPA siano allineate.
+ * Avvia il profilo prod (ddl-auto=validate) su un PostgreSQL vuoto con Testcontainers:
+ * se V1__baseline_schema.sql e le @Entity non corrispondono, il contesto non parte e il test fallisce.
+ * In dev non si vedrebbe, perché create-drop genera lo schema direttamente dalle entità.
  */
 @SpringBootTest
 @ActiveProfiles("prod")
@@ -47,15 +30,8 @@ class FlywayMigrationTest {
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
 
     /**
-     * Alimenta le <b>stesse variabili d'ambiente</b> che {@code application-prod.properties} si aspetta
-     * ({@code DB_URL}/{@code DB_USERNAME}/{@code DB_PASSWORD}, piu {@code JWT_SECRET}) invece di scavalcare
-     * la configurazione con {@code @ServiceConnection}. Così il test esercita anche il cablaggio del profilo
-     * prod: se qualcuno rinomina una di quelle variabili, il test se ne accorge.
-     *
-     * <p>{@code JWT_SECRET} e qui per la stessa ragione delle altre tre, non per far passare il test: sul
-     * profilo {@code prod} il secret di firma e dichiarato <b>senza default</b>, quindi la sua assenza deve
-     * impedire l'avvio. Registrarlo qui estende a lui la garanzia gia enunciata sopra — un {@code prod} che
-     * si dimenticasse quella riga diventa un rosso, non un avvio silenzioso con il segreto di sviluppo.
+     * Passo le stesse variabili d'ambiente che usa application-prod.properties (DB_URL, DB_USERNAME,
+     * DB_PASSWORD, JWT_SECRET), così il test controlla anche la configurazione di prod.
      */
     @DynamicPropertySource
     static void connessioneDalContainer(DynamicPropertyRegistry registry) {
@@ -68,10 +44,7 @@ class FlywayMigrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    /**
-     * Le 13 tabelle del MPD. L'elenco è esplicito di proposito: una migration che ne dimenticasse una
-     * passerebbe comunque {@code validate} se anche l'entità corrispondente sparisse, e qui invece no.
-     */
+    /** Elenco esplicito delle tabelle attese. */
     private static final List<String> EXPECTED_TABLES = List.of(
             "acquired_skill", "app_user", "breed", "coach", "course", "course_type", "course_type_skill",
             "dog", "member", "message", "message_thread", "reservation", "skill");
@@ -99,11 +72,7 @@ class FlywayMigrationTest {
                 .containsExactlyElementsOf(EXPECTED_TABLES);
     }
 
-    /**
-     * {@code data.sql} è il jeu d'essai della demo, non dati di produzione: sul profilo prod
-     * {@code spring.sql.init.mode=never} deve tenerlo fuori. Se un giorno qualcuno lo riattivasse per
-     * comodità, il seed — password note e tutto — finirebbe in un database vero.
-     */
+    /** data.sql contiene i dati di demo (con password note): in prod non deve mai essere caricato. */
     @Test
     void il_profilo_prod_non_carica_il_jeu_d_essai_RICHIEDE_DOCKER() {
         Integer utenti = jdbc.queryForObject("SELECT count(*) FROM app_user", Integer.class);

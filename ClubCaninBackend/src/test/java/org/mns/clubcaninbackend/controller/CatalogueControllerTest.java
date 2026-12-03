@@ -37,11 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Test d'integrazione sul catalogo pubblico: conteggio posti liberi (solo CONFIRMED),
- * data minimization (nessun partecipante/proprietario/email/minParticipants) e accesso anonimo.
- * Dati creati via DAO nel profilo test (H2), non dal seed.
- */
+/** Test del catalogo pubblico: posti liberi (contano solo le CONFIRMED), nessun dato personale, accesso senza login. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -184,17 +180,17 @@ class CatalogueControllerTest {
 
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
-                // Forma esposta: coach solo firstName/lastName, courseType con band d'eta.
+                // coach: solo nome e cognome
                 .andExpect(jsonPath("$[0].coach.firstName").value("Sophie"))
                 .andExpect(jsonPath("$[0].coach.lastName").value("Martin"))
                 .andExpect(jsonPath("$[0].courseType.name").value("Ecole du chiot"))
-                // Campi garantiti assenti (data minimization / RGPD).
+                // Campi che non devono esserci (RGPD).
                 .andExpect(jsonPath("$[0].reservations").doesNotExist())
                 .andExpect(jsonPath("$[0].minParticipants").doesNotExist())
                 .andExpect(jsonPath("$[0].coach.email").doesNotExist())
                 .andExpect(jsonPath("$[0].coach.password").doesNotExist())
                 .andExpect(jsonPath("$..owner").doesNotExist())
-                // Nessuna email/telefono di nessuno trapela nel payload grezzo.
+                // Nessuna email nel JSON.
                 .andExpect(content().string(not(containsString("coach@club.fr"))))
                 .andExpect(content().string(not(containsString("owner@club.fr"))));
     }
@@ -208,16 +204,14 @@ class CatalogueControllerTest {
     @Test
     void catalogue_excludes_past_and_includes_today_and_future() throws Exception {
         baseData();
-        // Confine «oggi incluso» (stesso della cascata del 15): la passata sparisce, oggi e futuro restano.
+        // Le séance di ieri spariscono, quelle di oggi e future restano.
         Course past = createCourse(LocalDate.now().minusDays(1), 8, CourseStatus.OPEN);
         Course today = createCourse(LocalDate.now(), 8, CourseStatus.OPEN);
         Course future = createCourse(LocalDate.now().plusDays(1), 8, CourseStatus.OPEN);
 
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
-                // La séance passata NON compare nel catalogo pubblico (è storico, materia dell'admin).
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(past.getId())).doesNotExist())
-                // La séance di oggi (boundary incluso) e quella futura compaiono.
                 .andExpect(jsonPath("$[?(@.id == %d)].id".formatted(today.getId())).value(today.getId()))
                 .andExpect(jsonPath("$[?(@.id == %d)].id".formatted(future.getId())).value(future.getId()));
     }
@@ -225,10 +219,8 @@ class CatalogueControllerTest {
     @Test
     void catalogue_includes_future_cancelled_because_filter_is_by_date_not_status() throws Exception {
         baseData();
-        // Il filtro del catalogo è sulla DATA, non sullo STATO (scelta contro la direzione B del 22):
-        // una séance futura CANCELLED resta nel catalogo (compare), anche se BookingPolicy la rifiuta
-        // in prenotazione. Questo test blinda la scelta: chi domani aggiungesse un filtro di stato lo
-        // romperebbe qui.
+        // Il catalogo filtra sulla data, non sullo stato: una séance futura annullata compare
+        // (è poi BookingPolicy a rifiutare la prenotazione).
         Course futureCancelled = createCourse(LocalDate.now().plusDays(3), 8, CourseStatus.CANCELLED);
 
         mockMvc.perform(get("/course/catalogue"))

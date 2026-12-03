@@ -45,10 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sull'HTTP boundary della prenotazione: gli 8 casi di rifiuto (messaggi
- * distinti + status 422/403/409), il successo (201, CONFIRMED) e il GET delle proprie
- * prenotazioni (scoping dal token, tutti gli stati). Dati creati via register/login + DAO nel
- * profilo test (H2), come in {@code DogControllerTest}/{@code CatalogueControllerTest}.
+ * Test di POST /reservation: gli 8 casi di rifiuto (messaggio e status), il successo (201),
+ * la lettura e l'annullamento delle proprie prenotazioni.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,7 +124,7 @@ class ReservationControllerTest {
         return courseTypeDao.save(type);
     }
 
-    /** Fascia adulto senza tetto (ageMax null): idoneo a qualsiasi eta, isola i test non legati all'eta. */
+    /** Tipo di corso senza limite di età, per i test che non riguardano l'età. */
     private CourseType adultType() {
         return courseType(0, null);
     }
@@ -193,11 +191,11 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.id.dogId").value(dog));
     }
 
-    // ---- gli 8 casi di rifiuto ----
+    // ---- gli 8 rifiuti ----
 
     @Test
     void age_not_eligible_returns_422() throws Exception {
-        // Type cucciolo [0, 5] mesi; cane adulto: fuori fascia alla data del corso.
+        // Corso per cuccioli (0-5 mesi), cane adulto.
         Course course = course(courseType(0, 5), CourseStatus.OPEN, futureDate(), 5);
         int dog = createDog(tokenA, "Rex", "2020-01-01");
 
@@ -285,7 +283,7 @@ class ReservationControllerTest {
         skillDao.save(obedience);
 
         Course course = course(courseType(0, null, obedience), CourseStatus.OPEN, futureDate(), 5);
-        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna competenza acquisita
+        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna competenza
 
         book(tokenA, course.getId(), dog)
                 .andExpect(status().isUnprocessableEntity())
@@ -314,7 +312,7 @@ class ReservationControllerTest {
         book(tokenA, course.getId(), dogId).andExpect(status().isCreated());
     }
 
-    // ---- GET delle proprie prenotazioni ----
+    // ---- GET /reservation ----
 
     @Test
     void get_reservations_returns_only_own_all_statuses() throws Exception {
@@ -322,12 +320,12 @@ class ReservationControllerTest {
         Course courseCancelled = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
         int dog = createDog(tokenA, "Rex", "2022-01-01");
 
-        // Una CONFIRMED via API...
+        // Una CONFIRMED tramite API...
         book(tokenA, courseConfirmed.getId(), dog).andExpect(status().isCreated());
-        // ...e una CANCELLED inserita direttamente (l'annullamento e del ticket 06).
+        // ...e una CANCELLED inserita direttamente.
         insertReservation(courseCancelled.getId(), dog, ReservationStatus.CANCELLED);
 
-        // Prenotazione di un altro proprietario: non deve comparire per A.
+        // Prenotazione di B: non deve comparire per A.
         Course courseOfB = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
         int dogOfB = createDog(tokenB, "Max", "2022-01-01");
         book(tokenB, courseOfB.getId(), dogOfB).andExpect(status().isCreated());
@@ -341,20 +339,19 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$[0].dog.name").exists());
     }
 
-    // ---- GET delle prossime prenotazioni (07a) ----
+    // ---- GET /reservation/upcoming ----
 
     @Test
     void get_upcoming_returns_only_future_confirmed_ordered() throws Exception {
         int dog = createDog(tokenA, "Nala", "2022-01-01");
 
-        // Due future CONFIRMED create fuori ordine (la piu lontana prima): il feed le riordina.
-        // La piu vicina e datata *oggi*: verifica il confine inclusivo `date >= oggi`.
+        // Due future CONFIRMED create in disordine; la più vicina è oggi (deve essere inclusa).
         Course later = course(adultType(), CourseStatus.OPEN, LocalDate.now().plusMonths(2), 5);
         Course sooner = course(adultType(), CourseStatus.OPEN, LocalDate.now(), 5);
         book(tokenA, later.getId(), dog).andExpect(status().isCreated());
         book(tokenA, sooner.getId(), dog).andExpect(status().isCreated());
 
-        // Una passata CONFIRMED e una futura CANCELLED: inserite dirette, entrambe fuori dal feed.
+        // Una passata e una annullata: non devono comparire.
         Course pastCourse = course(adultType(), CourseStatus.OPEN, LocalDate.now().minusDays(1), 5);
         insertReservation(pastCourse.getId(), dog, ReservationStatus.CONFIRMED);
         Course cancelledCourse = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
@@ -363,11 +360,9 @@ class ReservationControllerTest {
         mockMvc.perform(get("/reservation/upcoming").header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                // ordinate per data crescente: prima la seance piu vicina.
                 .andExpect(jsonPath("$[0].id.courseId").value(sooner.getId()))
                 .andExpect(jsonPath("$[1].id.courseId").value(later.getId()))
                 .andExpect(jsonPath("$[?(@.reservationStatus != 'CONFIRMED')]").doesNotExist())
-                // ogni elemento porta i dati per la card dashboard.
                 .andExpect(jsonPath("$[0].course.id").value(sooner.getId()))
                 .andExpect(jsonPath("$[0].course.date").exists())
                 .andExpect(jsonPath("$[0].course.startTime").exists())
@@ -381,7 +376,6 @@ class ReservationControllerTest {
 
     @Test
     void get_upcoming_excludes_other_owners() throws Exception {
-        // B ha una futura CONFIRMED: non deve comparire nel feed di A.
         Course courseOfB = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
         int dogOfB = createDog(tokenB, "Max", "2022-01-01");
         book(tokenB, courseOfB.getId(), dogOfB).andExpect(status().isCreated());
@@ -391,7 +385,7 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
-    // ---- GET di una singola prenotazione (scoping per proprietario, anti-IDOR) ----
+    // ---- GET di una prenotazione (anti-IDOR) ----
 
     @Test
     void get_single_own_reservation_returns_200() throws Exception {
@@ -412,14 +406,14 @@ class ReservationControllerTest {
         int dogOfB = createDog(tokenB, "Max", "2022-01-01");
         book(tokenB, course.getId(), dogOfB).andExpect(status().isCreated());
 
-        // A tenta di leggere la prenotazione di B (anti-IDOR): 403, non 404.
+        // A prova a leggere la prenotazione di B: 403.
         getSingle(tokenA, course.getId(), dogOfB).andExpect(status().isForbidden());
     }
 
     @Test
     void get_single_nonexistent_reservation_returns_404() throws Exception {
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
-        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna prenotazione creata
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
 
         getSingle(tokenA, course.getId(), dog).andExpect(status().isNotFound());
     }
@@ -430,7 +424,7 @@ class ReservationControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---- autenticazione ----
+    // ---- senza login ----
 
     @Test
     void booking_without_token_is_unauthorized() throws Exception {
@@ -449,7 +443,7 @@ class ReservationControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // ---- annullamento della propria prenotazione (06a) ----
+    // ---- annullamento ----
 
     @Test
     void cancel_own_reservation_transitions_to_cancelled_keeping_row() throws Exception {
@@ -459,7 +453,7 @@ class ReservationControllerTest {
 
         cancel(tokenA, course.getId(), dog).andExpect(status().isNoContent());
 
-        // La riga esiste ancora (nessuna DELETE fisica): traccia del fatto di dominio.
+        // La riga esiste ancora (nessuna DELETE).
         Reservation reservation = reservationDao
                 .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
         assertEquals(
@@ -472,7 +466,7 @@ class ReservationControllerTest {
         int dogOfB = createDog(tokenB, "Max", "2022-01-01");
         book(tokenB, course.getId(), dogOfB).andExpect(status().isCreated());
 
-        // A tenta di annullare la prenotazione di B (anti-IDOR): 403.
+        // A prova ad annullare la prenotazione di B: 403.
         cancel(tokenA, course.getId(), dogOfB).andExpect(status().isForbidden());
 
         Reservation reservation = reservationDao
@@ -483,29 +477,21 @@ class ReservationControllerTest {
 
     @Test
     void cancel_frees_a_spot() throws Exception {
-        // Séance a un solo posto: dog1 la riempie, dog2 viene rifiutata (complète).
+        // Séance con un solo posto: dog1 la riempie, dog2 viene rifiutato.
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 1);
         int dog1 = createDog(tokenA, "Rex", "2022-01-01");
         int dog2 = createDog(tokenA, "Luna", "2022-01-01");
         book(tokenA, course.getId(), dog1).andExpect(status().isCreated());
         book(tokenA, course.getId(), dog2).andExpect(status().isUnprocessableEntity());
 
-        // Annullando dog1 il posto si libera: dog2 ora entra.
+        // Annullando dog1 il posto si libera e dog2 può prenotare.
         cancel(tokenA, course.getId(), dog1).andExpect(status().isNoContent());
         book(tokenA, course.getId(), dog2).andExpect(status().isCreated());
     }
 
     /**
-     * Ticket 50 : non si annulla una prenotazione su una seance <b>gia passata</b>. E la stessa regola del
-     * <b>30</b> — annullare cio che si e gia consumato falsifica il registro — dal lato socio invece che
-     * admin, con lo stesso status (409) e lo stesso confine.
-     *
-     * <p>La prenotazione e inserita via DAO e non via {@code book()}: {@code POST /reservation} rifiuta gia
-     * una seance passata (caso 5 della BookingPolicy, 422), quindi lo scenario «prenotata quando era futura,
-     * annullata dopo che e passata» — che e il caso reale — non e costruibile dall'API.
-     *
-     * <p>Si asserisce anche lo stato <b>invariato</b>: un 409 che avesse comunque salvato lascerebbe il dato
-     * falso che la regola esiste per impedire.
+     * Non si può annullare una prenotazione su una séance passata (409).
+     * La inserisco direttamente nel DB perché POST /reservation rifiuta già le séance passate.
      */
     @Test
     void cancel_reservation_on_past_course_returns_409_and_keeps_confirmed() throws Exception {
@@ -524,12 +510,7 @@ class ReservationControllerTest {
         assertEquals(ReservationStatus.CONFIRMED, reservation.getReservationStatus());
     }
 
-    /**
-     * Il confine e {@code course.date >= oggi}, identico al 30 e alla cascata di sospensione 15/16: la
-     * seance di <b>oggi</b> non e passata, quindi resta annullabile. Senza questa asserzione un
-     * {@code isAfter}/{@code !isBefore} scambiato passerebbe inosservato — e toglierebbe al socio
-     * l'annullamento proprio nel giorno in cui gli serve.
-     */
+    /** La séance di oggi non è passata: si può ancora annullare. */
     @Test
     void cancel_reservation_on_today_course_is_still_allowed() throws Exception {
         Course course = course(adultType(), CourseStatus.OPEN, LocalDate.now(), 5);
@@ -544,9 +525,8 @@ class ReservationControllerTest {
     }
 
     /**
-     * L'ordine delle verifiche: 403 <b>prima</b> della guardia temporale. Un 409 su una prenotazione altrui
-     * rivelerebbe che esiste e che la sua seance e passata — l'anti-IDOR del 03/05a non si allenta per dare
-     * un messaggio d'errore piu preciso a chi non ha titolo per riceverlo.
+     * Per una prenotazione di un altro deve uscire 403 e non 409
+     * (il 409 rivelerebbe che la prenotazione esiste e che la séance è passata).
      */
     @Test
     void cancel_past_reservation_of_another_owner_returns_403_not_409() throws Exception {
@@ -560,7 +540,7 @@ class ReservationControllerTest {
     @Test
     void cancel_nonexistent_reservation_returns_404() throws Exception {
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
-        int dog = createDog(tokenA, "Rex", "2022-01-01"); // nessuna prenotazione creata
+        int dog = createDog(tokenA, "Rex", "2022-01-01");
 
         cancel(tokenA, course.getId(), dog).andExpect(status().isNotFound());
     }
@@ -588,8 +568,7 @@ class ReservationControllerTest {
 
     @Test
     void suspended_member_cannot_cancel_returns_403() throws Exception {
-        // Prenotazione creata mentre attivo, poi il membre passa a SUSPENDED (via DAO, bypassando
-        // la cascata del ticket 15): l'annullamento e' una scrittura di gestione -> gate @IsActiveMember -> 403.
+        // Socio sospeso (messo a SUSPENDED direttamente nel DB): non può annullare -> 403.
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
         int dog = createDog(tokenA, "Rex", "2022-01-01");
         book(tokenA, course.getId(), dog).andExpect(status().isCreated());
@@ -600,7 +579,7 @@ class ReservationControllerTest {
 
         cancel(tokenA, course.getId(), dog).andExpect(status().isForbidden());
 
-        // La prenotazione resta CONFIRMED: il gate ha bloccato la scrittura prima del metodo.
+        // La prenotazione è ancora CONFIRMED.
         Reservation reservation = reservationDao
                 .findById(new Reservation.Key(course.getId(), dog)).orElseThrow();
         assertEquals(ReservationStatus.CONFIRMED, reservation.getReservationStatus());
@@ -608,7 +587,7 @@ class ReservationControllerTest {
 
     @Test
     void suspended_member_can_still_read_own_reservations() throws Exception {
-        // La sospensione morde solo le scritture: la lettura delle proprie prenotazioni resta intatta.
+        // Un socio sospeso può ancora leggere le sue prenotazioni.
         Course course = course(adultType(), CourseStatus.OPEN, futureDate(), 5);
         int dog = createDog(tokenA, "Rex", "2022-01-01");
         book(tokenA, course.getId(), dog).andExpect(status().isCreated());
@@ -633,7 +612,7 @@ class ReservationControllerTest {
         return dogDao.findById(id).orElseThrow();
     }
 
-    /** Inserisce una prenotazione in uno stato dato, bypassando la policy (per casi passati/annullati). */
+    /** Inserisce una prenotazione senza passare dalle regole (per i casi passati o annullati). */
     private void insertReservation(int courseId, int dogId, ReservationStatus status) {
         Reservation reservation = new Reservation();
         reservation.setId(new Reservation.Key(courseId, dogId));

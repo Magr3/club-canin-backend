@@ -3,12 +3,8 @@ package org.mns.clubcaninbackend.service;
 import org.springframework.http.HttpStatus;
 
 /**
- * Gli 8 motivi di rifiuto della regola di accettazione (ubiquitous language: "Regola di
- * accettazione", vedi CONTEXT.md). Ogni motivo porta il proprio status HTTP e un messaggio
- * distinto e specifico, mostrato tale e quale all'utente dalla UI (francese).
- *
- * <p>Distinzione degli status: 422 = violazione di una regola di dominio; 403 = proprieta
- * (anti-IDOR, il cane non e del chiamante); 409 = conflitto (gia iscritto).
+ * Motivi di rifiuto di una prenotazione, ognuno con il suo status HTTP e il messaggio mostrato all'utente.
+ * 422 = regola non rispettata, 403 = il cane non è tuo, 409 = già iscritto.
  */
 public enum BookingRejectionReason {
 

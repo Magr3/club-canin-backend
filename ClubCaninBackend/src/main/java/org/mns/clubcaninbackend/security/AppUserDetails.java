@@ -11,9 +11,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Adatta un {@link AppUser} a Spring Security. Il ruolo NON e un campo esplicito:
- * si deriva dall'account (ADR-0002) — isAdmin -> ROLE_ADMIN; altrimenti sottotipo
- * Coach -> ROLE_COACH, Member -> ROLE_USER.
+ * Adatta AppUser a Spring Security. Il ruolo non è una colonna:
+ * isAdmin -> ROLE_ADMIN, altrimenti Coach -> ROLE_COACH e Member -> ROLE_USER.
  */
 public class AppUserDetails implements UserDetails {
 
@@ -27,13 +26,7 @@ public class AppUserDetails implements UserDetails {
         return appUser;
     }
 
-    /**
-     * Il ruolo d'API, derivato dall'account (ADR-0002), <b>senza</b> il prefisso {@code ROLE_} interno
-     * di Spring: {@code ADMIN} / {@code COACH} / {@code USER}. Unica fonte della derivazione — riusata
-     * sia da {@link #getAuthorities()} (che antepone {@code ROLE_}) sia dal profilo self-service
-     * ({@code GET /profile/me}) per esporlo al frontend. {@code null} se l'account non e riconducibile
-     * a nessun ruolo (mai in pratica: ogni account e Member, Coach o admin).
-     */
+    /** Ruolo senza il prefisso ROLE_ (ADMIN, COACH, USER). Usato anche da GET /profile/me per il frontend. */
     public String getRole() {
         if (Boolean.TRUE.equals(appUser.getIsAdmin())) {
             return "ADMIN";
@@ -64,11 +57,7 @@ public class AppUserDetails implements UserDetails {
         return appUser.getEmail();
     }
 
-    /**
-     * Un compte banni est desactive : login refuse (DisabledException -> 401) et, cote JwtFilter,
-     * requete non authentifiee meme avec un jeton encore valide. La regle vit sur l'entite
-     * (AppUser.isBanned) : pas d'instanceof ici, le wrapper reste stupide.
-     */
+    /** Un account bannato è disabilitato: il login dà 401 e anche un token ancora valido non viene accettato dal JwtFilter. */
     @Override
     public boolean isEnabled() {
         return !appUser.isBanned();

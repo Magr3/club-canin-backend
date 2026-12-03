@@ -51,14 +51,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione sulla superficie cani dell'admin (ticket 33): lista ({@code GET /dog/list},
- * maquette 11) e fiche ({@code GET /dog/detail/{id}}, maquette 11b). Verifica: la projection a
- * finalità dichiarata (gestione amministrativa) — in lista solo l'identità del proprietario, in fiche
- * anche i recapiti (scelta esplicita, a differenza del ticket 19); {@code medicalNotes} incluse;
- * historique des cours con lo stato séance; competenze acquisite {@code {skillId, name,
- * acquisitionDate}} (mai commenti liberi, ADR-0005); il gating {@code @IsAdmin} (403 membre, 401
- * anonimo); 404 su cane inesistente; e — canary — l'assenza di {@code password} e del grafo nudo.
- * Account creati via DAO + login (H2), come in {@code AdminCourseListControllerTest}.
+ * Test di GET /dog/list e GET /dog/detail/{id} (admin): contenuto delle risposte
+ * (contatti del proprietario solo nel dettaglio), note mediche, storico, competenze,
+ * 403 per un socio, 401 senza login, 404 se il cane non esiste, nessuna password nel JSON.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -118,7 +113,7 @@ class AdminDogControllerTest {
         breedDao.save(breed);
     }
 
-    // ---- lista: forma, ordinamento, minimizzazione ----
+    // ---- lista ----
 
     @Test
     void list_returns_all_dogs_with_item_fields() throws Exception {
@@ -137,7 +132,7 @@ class AdminDogControllerTest {
                 // note mediche incluse (gestione); null serializzato quando assenti
                 .andExpect(jsonPath("$[1].medicalNotes").value("Épaule sensible"))
                 .andExpect(jsonPath("$[0].medicalNotes").value(nullValue()))
-                // proprietario: solo identità, per il link alla fiche
+                // proprietario: solo id e nome
                 .andExpect(jsonPath("$[1].owner.id").value(owner.getId()))
                 .andExpect(jsonPath("$[1].owner.firstName").value("Marie"))
                 .andExpect(jsonPath("$[1].owner.lastName").value("Curie"));
@@ -149,7 +144,7 @@ class AdminDogControllerTest {
 
         getList(adminToken)
                 .andExpect(status().isOk())
-                // in lista nessun recapito del proprietario (restano alla fiche)
+                // in lista niente email/telefono del proprietario
                 .andExpect(jsonPath("$[0].owner.email").doesNotExist())
                 .andExpect(jsonPath("$[0].owner.phoneNumber").doesNotExist())
                 .andExpect(jsonPath("$..email").doesNotExist())
@@ -159,7 +154,7 @@ class AdminDogControllerTest {
                 .andExpect(content().string(not(containsString("member@club.fr"))));
     }
 
-    // ---- fiche: informations, proprietario coi recapiti, historique, competenze ----
+    // ---- dettaglio ----
 
     @Test
     void detail_returns_dog_with_owner_contacts_history_and_skills() throws Exception {
@@ -175,7 +170,6 @@ class AdminDogControllerTest {
 
         getDetail(rex.getId(), adminToken)
                 .andExpect(status().isOk())
-                // informations
                 .andExpect(jsonPath("$.id").value(rex.getId()))
                 .andExpect(jsonPath("$.name").value("Rex"))
                 .andExpect(jsonPath("$.breed.name").value("Berger"))
@@ -183,13 +177,13 @@ class AdminDogControllerTest {
                 .andExpect(jsonPath("$.dateOfBirth").value("2023-01-01"))
                 .andExpect(jsonPath("$.ageInMonths").isNumber())
                 .andExpect(jsonPath("$.medicalNotes").value("Suivi vétérinaire en cours"))
-                // proprietario: qui i recapiti sono inclusi (scelta esplicita — guichet admin)
+                // nel dettaglio ci sono anche i contatti del proprietario
                 .andExpect(jsonPath("$.owner.id").value(owner.getId()))
                 .andExpect(jsonPath("$.owner.firstName").value("Marie"))
                 .andExpect(jsonPath("$.owner.lastName").value("Curie"))
                 .andExpect(jsonPath("$.owner.email").value("member@club.fr"))
                 .andExpect(jsonPath("$.owner.phoneNumber").value("0612345678"))
-                // historique des cours: la séance con lo stato séance e il nome del coach
+                // storico: séance con stato e nome del coach
                 .andExpect(jsonPath("$.courseHistory.length()").value(1))
                 .andExpect(jsonPath("$.courseHistory[0].courseId").value(course.getId()))
                 .andExpect(jsonPath("$.courseHistory[0].date").value("2026-08-03"))
@@ -198,7 +192,7 @@ class AdminDogControllerTest {
                 .andExpect(jsonPath("$.courseHistory[0].coach.lastName").value("Martin"))
                 .andExpect(jsonPath("$.courseHistory[0].courseStatus").value("OPEN"))
                 .andExpect(jsonPath("$.courseHistory[0].reservationStatus").value("CONFIRMED"))
-                // competenze acquisite: {skillId, name, acquisitionDate}, ordinate per skillId
+                // competenze ordinate per skillId
                 .andExpect(jsonPath("$.acquiredSkills.length()").value(2))
                 .andExpect(jsonPath("$.acquiredSkills[0].skillId").value(assis.getId()))
                 .andExpect(jsonPath("$.acquiredSkills[0].name").value("Assis"))
@@ -210,8 +204,8 @@ class AdminDogControllerTest {
     @Test
     void detail_history_distinguishes_cancelled_from_attended_on_completed_seance() throws Exception {
         Dog rex = createDog("Rex", null);
-        // due séance regolarmente svolte (COMPLETED): a una il cane ha PARTECIPATO, all'altra ha
-        // DISDETTO. Senza reservationStatus sarebbero indistinguibili (stesso courseStatus).
+        // due séance COMPLETED: a una il cane ha partecipato, all'altra ha annullato.
+        // Senza reservationStatus non si distinguerebbero.
         Course attended = createCourse(LocalDate.of(2026, 6, 1), CourseStatus.COMPLETED);
         reserve(attended, rex, ReservationStatus.CONFIRMED);
         Course cancelled = createCourse(LocalDate.of(2026, 6, 8), CourseStatus.COMPLETED);
@@ -219,13 +213,13 @@ class AdminDogControllerTest {
 
         getDetail(rex.getId(), adminToken)
                 .andExpect(status().isOk())
-                // la disdetta NON è filtrata: entrambe compaiono, ordinate per data
+                // la prenotazione annullata non viene nascosta
                 .andExpect(jsonPath("$.courseHistory.length()").value(2))
                 // séance svolta a cui il cane ha partecipato
                 .andExpect(jsonPath("$.courseHistory[0].courseId").value(attended.getId()))
                 .andExpect(jsonPath("$.courseHistory[0].courseStatus").value("COMPLETED"))
                 .andExpect(jsonPath("$.courseHistory[0].reservationStatus").value("CONFIRMED"))
-                // séance ugualmente svolta ma disdetta dal cane: stesso courseStatus, stato prenotazione diverso
+                // stessa séance svolta, ma prenotazione annullata
                 .andExpect(jsonPath("$.courseHistory[1].courseId").value(cancelled.getId()))
                 .andExpect(jsonPath("$.courseHistory[1].courseStatus").value("COMPLETED"))
                 .andExpect(jsonPath("$.courseHistory[1].reservationStatus").value("CANCELLED"));
@@ -250,14 +244,12 @@ class AdminDogControllerTest {
 
         getDetail(rex.getId(), adminToken)
                 .andExpect(status().isOk())
-                // nessuna password, nessun grafo nudo owner.dogs/reservations
                 .andExpect(jsonPath("$..password").doesNotExist())
                 .andExpect(jsonPath("$.owner.dogs").doesNotExist())
                 .andExpect(jsonPath("$.owner.reservations").doesNotExist())
-                // Puce/microchip non modellato → assente dal payload
+                // il microchip non esiste nel modello
                 .andExpect(jsonPath("$.puce").doesNotExist())
                 .andExpect(jsonPath("$.microchip").doesNotExist())
-                // nessun commento libero del coach: solo competenze
                 .andExpect(jsonPath("$..comment").doesNotExist());
     }
 
@@ -266,7 +258,7 @@ class AdminDogControllerTest {
         getDetail(999999, adminToken).andExpect(status().isNotFound());
     }
 
-    // ---- gating @IsAdmin ----
+    // ---- permessi ----
 
     @Test
     void list_for_member_is_forbidden() throws Exception {
@@ -290,11 +282,10 @@ class AdminDogControllerTest {
         mockMvc.perform(get("/dog/detail/" + rex.getId())).andExpect(status().isUnauthorized());
     }
 
-    // ---- canary: lo scoping owner del socio resta intatto ----
+    // ---- il socio vede ancora i suoi cani ----
 
     @Test
     void member_dog_endpoints_are_unaffected() throws Exception {
-        // il socio continua a leggere i propri cani su GET /dog (nessuna regressione dello scoping)
         createDog("Rex", null);
         mockMvc.perform(get("/dog").header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk())

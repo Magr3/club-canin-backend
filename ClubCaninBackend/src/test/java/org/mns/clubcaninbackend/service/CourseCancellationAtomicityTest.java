@@ -25,14 +25,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * Prova <b>comportamentale</b> dell'atomicita dichiarata dal ticket 30: se la cascata di annullamento
- * fallisce, la transizione di {@code courseStatus} verso {@code CANCELLED} <b>non</b> resta persistita
- * (rollback dell'intera transazione). Duale, lato séance, del {@code MemberSuspensionAtomicityTest} (15).
- *
- * <p>Non e {@code @Transactional}: la persistenza deve committare davvero, cosi il rollback del confine
- * {@code @Transactional} del service e osservabile in una lettura successiva. La cascata e costretta a
- * fallire mockando {@link ReservationDao#saveAll} perche lanci — il {@code save} del corso, gia avvenuto
- * nella stessa transazione, dev'essere annullato con essa.
+ * Se l'annullamento delle prenotazioni fallisce, anche il cambio di stato della séance deve essere annullato (rollback).
+ * Il test non è @Transactional: i dati devono essere salvati davvero per vedere il rollback.
+ * Faccio fallire reservationDao.saveAll con un mock.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -92,7 +87,6 @@ class CourseCancellationAtomicityTest {
         course.setCourseType(courseType);
         courseId = courseDao.save(course).getId();
 
-        // La cascata (saveAll delle prenotazioni annullate) esplode nel mezzo della transazione.
         when(reservationDao.saveAll(any())).thenThrow(new RuntimeException("cascata fallita"));
 
         course.setCourseStatus(CourseStatus.CANCELLED);
@@ -100,7 +94,7 @@ class CourseCancellationAtomicityTest {
                 service.applyStatusTransition(course, CourseStatus.OPEN, course.getDate()))
                 .isInstanceOf(RuntimeException.class);
 
-        // Il save del corso, avvenuto prima del fallimento, e stato annullato: resta OPEN.
+        // La séance è rimasta OPEN.
         assertThat(courseDao.findById(courseId).orElseThrow().getCourseStatus())
                 .isEqualTo(CourseStatus.OPEN);
     }

@@ -21,10 +21,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit test (niente Spring, niente DB) della regola di transizione: la cascata scatta solo se lo
- * stato risultante non e ACTIVE, riusa il verbo di dominio {@link Reservation#cancel()}, ed e
- * idempotente. L'atomicita del confine transazionale (rollback del salvataggio se la cascata
- * fallisce) e coperta da un test d'integrazione dedicato ({@code MemberSuspensionAtomicityTest}).
+ * Test unitari di MemberSuspensionService (Mockito, senza DB).
+ * Il rollback è testato in MemberSuspensionAtomicityTest.
  */
 class MemberSuspensionServiceTest {
 
@@ -93,8 +91,7 @@ class MemberSuspensionServiceTest {
 
     @Test
     void re_suspending_already_suspended_does_not_relaunch_cascade() {
-        // La transizione e SUSPENDED -> SUSPENDED (previousStatus != ACTIVE): non e un'entrata in
-        // sanzione, la cascata non riparte — nemmeno la query viene eseguita.
+        // SUSPENDED -> SUSPENDED: non riparte, nessuna query.
         Member m = member(7, MemberStatus.SUSPENDED);
 
         int cancelled = service.applyStatusTransition(m, MemberStatus.SUSPENDED);
@@ -108,7 +105,7 @@ class MemberSuspensionServiceTest {
 
     @Test
     void reactivation_saves_member_but_never_cascades() {
-        // SUSPENDED -> ACTIVE: nessun ripristino, nessuna cascata.
+        // SUSPENDED -> ACTIVE: niente da fare.
         Member m = member(7, MemberStatus.ACTIVE);
 
         int cancelled = service.applyStatusTransition(m, MemberStatus.SUSPENDED);

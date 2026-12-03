@@ -45,19 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test d'integrazione della <b>regola di capienza</b> su {@code PUT /course/{id}}:
- * {@code maxParticipants} non puo' scendere sotto il numero di prenotazioni gia' {@code CONFIRMED}.
- *
- * <p><b>Il difetto.</b> Ne' il formulaire (che validava solo {@code min(1)}) ne' il controller
- * guardavano l'occupazione. Portare una séance piena da 8 a 3 posti produceva un'occupazione
- * impossibile — «6/3» nella lista admin — e, cosa peggiore, {@code freePlaces} <b>negativo</b> nel
- * <b>catalogo pubblico</b>: {@link org.mns.clubcaninbackend.dto.CatalogueItem} calcola
- * {@code maxParticipants - confirmed} senza clamp. La corruzione usciva dall'area admin e si vedeva
- * sul percorso visiteur.
- *
- * <p>Il clamp lato catalogo non sarebbe stata la correzione giusta: avrebbe <i>nascosto</i> il dato
- * incoerente invece di impedirne la creazione. Qui si verifica l'invariante dove viene violata — in
- * scrittura — e si controlla anche l'effetto a valle sul catalogo pubblico.
+ * maxParticipants non può scendere sotto le prenotazioni CONFIRMED (422).
+ * Prima si poteva passare da 8 a 3 posti con 6 iscritti: "6/3" in lista e posti liberi negativi nel catalogo pubblico.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -129,7 +118,7 @@ class CourseCapacityControllerTest {
         owner.setMemberStatus(MemberStatus.ACTIVE);
         memberDao.save(owner);
 
-        // Séance à venir, 8 places, 3 inscriptions CONFIRMED (+ 1 CANCELLED, qui ne compte pas).
+        // Séance futura, 8 posti, 3 CONFIRMED (+ 1 CANCELLED che non conta).
         course = createCourse(8);
         reserve(course, createDog(), ReservationStatus.CONFIRMED);
         reserve(course, createDog(), ReservationStatus.CONFIRMED);
@@ -144,7 +133,7 @@ class CourseCapacityControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(2)))
                 .andExpect(status().isUnprocessableEntity())
-                // Il messaggio dice QUANTE sono le confermate: senza il numero l'admin non sa a cosa scendere.
+                // Il messaggio dice quante sono le prenotazioni confermate.
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("3")));
 
         assertThat(courseDao.findById(course.getId()).orElseThrow().getMaxParticipants())
@@ -152,7 +141,7 @@ class CourseCapacityControllerTest {
                 .isEqualTo(8);
     }
 
-    /** La borne est inclusive : descendre EXACTEMENT au nombre de confirmées est légitime (séance pleine). */
+    /** Scendere esattamente al numero di confermate è permesso (séance piena). */
     @Test
     void reducing_capacity_exactly_to_confirmed_is_allowed() throws Exception {
         mockMvc.perform(put("/course/" + course.getId())
@@ -164,10 +153,10 @@ class CourseCapacityControllerTest {
         assertThat(courseDao.findById(course.getId()).orElseThrow().getMaxParticipants()).isEqualTo(3);
     }
 
-    /** Les CANCELLED ne comptent pas : elles ont libéré leur place, elles ne bloquent pas la réduction. */
+    /** Le CANCELLED non bloccano la riduzione. */
     @Test
     void cancelled_reservations_do_not_block_the_reduction() throws Exception {
-        // 3 CONFIRMED + 1 CANCELLED : si les CANCELLED comptaient, 4 places seraient le plancher.
+        // Se le CANCELLED contassero, il minimo sarebbe 4.
         mockMvc.perform(put("/course/" + course.getId())
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -186,10 +175,7 @@ class CourseCapacityControllerTest {
         assertThat(courseDao.findById(course.getId()).orElseThrow().getMaxParticipants()).isEqualTo(12);
     }
 
-    /**
-     * L'effet à distance, celui qui sortait de l'espace admin : le catalogue PUBLIC exposait des places
-     * libres négatives. Avec la garde en écriture, il ne peut plus y arriver.
-     */
+    /** Il catalogo pubblico non può più mostrare posti liberi negativi. */
     @Test
     void public_catalogue_never_exposes_negative_free_places() throws Exception {
         mockMvc.perform(put("/course/" + course.getId())
@@ -198,15 +184,13 @@ class CourseCapacityControllerTest {
                         .content(updateBody(1)))
                 .andExpect(status().isUnprocessableEntity());
 
-        // Le catalogue est public : pas de token.
+        // Catalogo pubblico: senza token.
         mockMvc.perform(get("/course/catalogue"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].freePlaces").value(org.hamcrest.Matchers.greaterThanOrEqualTo(0)));
     }
 
-    // ---- helpers ----
-
-    /** Corps d'un PUT /course complet (le formulaire admin renvoie tous les champs de OnUpdate). */
+/** Body completo di un PUT /course. */
     private String updateBody(int maxParticipants) {
         return """
                 {"date":"%s","courseStatus":"OPEN","maxParticipants":%d,

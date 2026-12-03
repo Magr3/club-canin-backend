@@ -42,18 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Invariante di serializzazione (ticket 09): l'intero modello a {@code @JsonView} tiene solo perche'
- * {@code MapperFeature.DEFAULT_VIEW_INCLUSION} e' <b>disabilitata</b> — un campo non annotato
- * (es. {@code AppUser.sentMessages}, l'entita' {@code Message} priva di view) e' escluso <em>solo</em>
- * per questo default. Il ticket non chiude un leak (non ce n'e' uno): rende l'invariante <b>esplicito</b>
- * ({@code spring.jackson.mapper.default-view-inclusion=false} in {@code application.properties}) e lo
- * mette sotto due canarini che fallirebbero se il default venisse ribaltato silenziosamente.
- * <ul>
- *   <li><b>Canary di configurazione</b>: la feature e' disabilitata sull'{@code ObjectMapper} iniettato.</li>
- *   <li><b>Canary sul percorso HTTP reale</b>: su {@code GET /reservation/{courseId}/{dogId}} (view
- *       {@code Detail}, che serializza il coach del corso) il body <em>non</em> contiene la chiave
- *       {@code sentMessages} ne' il contenuto dei messaggi del coach — pur avendo il coach messaggi reali.</li>
- * </ul>
+ * Le @JsonView funzionano solo se DEFAULT_VIEW_INCLUSION è false (un campo senza @JsonView viene escluso).
+ * È già il default, ma l'ho scritto in application.properties: questi due test falliscono se un giorno cambia.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -74,22 +64,21 @@ class DefaultViewInclusionInvariantTest {
     private static final String PASSWORD = "password123";
     private static final String SECRET_CONTENT = "CONTENU_SECRET_DU_MESSAGE_CANARY";
 
-    // ---- Canary #1: la feature e' disabilitata sull'ObjectMapper iniettato ----
+    // ---- 1: la feature è disattivata nell'ObjectMapper ----
 
     @Test
     void default_view_inclusion_is_disabled_on_injected_mapper() {
         assertThat(objectMapper.isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION)).isFalse();
     }
 
-    // ---- Canary #2: un campo non annotato non compare sotto una view attiva su un endpoint reale ----
+    // ---- 2: un campo senza @JsonView non esce da un endpoint reale ----
 
     @Test
     void unannotated_field_absent_under_active_view_on_real_endpoint() throws Exception {
-        // Owner (Member) autenticato.
         String memberToken = registerAndLogin("owner@club.fr");
         AppUser member = appUserDao.findByEmail("owner@club.fr").orElseThrow();
 
-        // Coach col suo corso (il coach e' serializzato dalla view Detail della prenotazione).
+        // Coach con il suo corso (il coach compare nella vista Detail della prenotazione).
         Coach coach = new Coach();
         coach.setFirstName("Sophie");
         coach.setLastName("Martin");
@@ -117,7 +106,7 @@ class DefaultViewInclusionInvariantTest {
         course.setCourseType(type);
         courseDao.save(course);
 
-        // Il coach ha messaggi reali: popolano coach.sentMessages (OneToMany non annotato).
+        // Il coach ha dei messaggi in sentMessages (campo senza @JsonView).
         MessageThread thread = new MessageThread();
         thread.setUserLow(coach.getId() < member.getId() ? coach : member);
         thread.setUserHigh(coach.getId() < member.getId() ? member : coach);
@@ -131,18 +120,18 @@ class DefaultViewInclusionInvariantTest {
         message.setSentAt(LocalDateTime.now());
         messageDao.save(message);
 
-        // L'owner prenota il proprio cane al corso del coach -> reservation esistente.
+        // Il socio prenota il suo cane al corso del coach.
         int breedId = breedDao.save(newBreed()).getId();
         int dogId = createDog(memberToken, breedId);
         book(memberToken, course.getId(), dogId).andExpect(status().isCreated());
 
-        // GET del dettaglio (view Detail): serializza il coach, MAI il suo sentMessages.
+        // Il dettaglio mostra il coach ma non i suoi sentMessages.
         mockMvc.perform(get("/reservation/%d/%d".formatted(course.getId(), dogId))
                         .header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk())
-                // il coach c'e' (prova che la view e' attiva e raggiunge l'AppUser)...
+                // il coach c'è...
                 .andExpect(jsonPath("$.course.coach.firstName").value("Sophie"))
-                // ...ma il campo non annotato e il contenuto dei messaggi no.
+                // ...ma i suoi messaggi no.
                 .andExpect(content().string(not(containsString("sentMessages"))))
                 .andExpect(content().string(not(containsString(SECRET_CONTENT))));
     }

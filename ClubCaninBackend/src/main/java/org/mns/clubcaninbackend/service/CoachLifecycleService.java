@@ -11,24 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 
 /**
- * Le due regole di dominio del ciclo di vita del coach, tenute fuori dai controller (stesso principio
- * del {@code MemberSuspensionService} del 15):
- *
- * <ol>
- *   <li><b>Transizione di stato</b> ({@link #applyStatusTransition}). Un coach ritirato passa a
- *       {@code INACTIVE}, ma solo se non ha <b>seance a venir</b> ({@code course.date >= oggi}, oggi
- *       incluso): altrimenti <b>409</b> — prima si riassegnano quelle seance. Le seance passate
- *       mantengono il riferimento al coach (storico intatto). Idempotente su {@code INACTIVE ->
- *       INACTIVE}; la riattivazione {@code INACTIVE -> ACTIVE} e' sempre consentita, senza effetti
- *       collaterali.</li>
- *   <li><b>Guardia di assegnabilita'</b> ({@link #assertAssignable}). Un coach {@code INACTIVE} non
- *       e' assegnabile a una <b>nuova</b> seance: <b>422</b>. E' un invariante server-side (al seam
- *       di {@code POST}/{@code PUT} course), non una cortesia di UI.</li>
- * </ol>
- *
- * <p>{@code INACTIVE} tocca solo le <b>risorse del club</b> (le seance): il coach continua ad
- * autenticarsi e a usare la messaggeria — nessun override di {@code isBanned()}, {@code INACTIVE !=
- * BANNED}. E' l'analogo del membre {@code SUSPENDED}, non del {@code BANNED}.
+ * Regole sullo stato dei coach:
+ * - un coach può passare a INACTIVE solo se non ha séance da oggi in poi (altrimenti 409);
+ * - un coach INACTIVE non può ricevere nuove séance (422).
+ * Un coach INACTIVE può comunque fare login e usare la messaggistica.
  */
 @Service
 public class CoachLifecycleService {
@@ -42,12 +28,8 @@ public class CoachLifecycleService {
     }
 
     /**
-     * Applica la transizione al coach gia' portato al nuovo stato. Se e' una vera <b>disattivazione</b>
-     * ({@code previousStatus == ACTIVE} e nuovo stato {@code INACTIVE}) e il coach ha almeno una
-     * seance non ancora consumata → {@code 409}, stato non cambiato. Altrimenti persiste. La guardia
-     * scatta sulla <b>transizione</b>, non sullo stato finale: un secondo PUT {@code INACTIVE} su un
-     * gia'-{@code INACTIVE} ({@code previousStatus != ACTIVE}) e' un no-op idempotente (nessuna query,
-     * salva e basta); la riattivazione {@code -> ACTIVE} non entra nella guardia.
+     * Salva il nuovo stato. Se è una disattivazione (ACTIVE -> INACTIVE) e il coach ha séance future -> 409.
+     * Gli altri casi (riattivazione, INACTIVE -> INACTIVE) salvano e basta.
      */
     @Transactional
     public void applyStatusTransition(Coach coach, CoachStatus previousStatus) {
@@ -61,10 +43,8 @@ public class CoachLifecycleService {
     }
 
     /**
-     * Rifiuta l'assegnazione di una seance a un coach {@code INACTIVE} ({@code 422}). Carica il coach
-     * di destinazione dal DB (il body dell'assegnazione porta solo l'id, non lo stato). Se l'id e'
-     * nullo o il coach non esiste non fa nulla: la validazione {@code @NotNull} e l'eventuale
-     * violazione di FK restano competenza dei loro handler.
+     * 422 se il coach è INACTIVE. Se l'id è null o il coach non esiste non fa niente:
+     * ci pensano la validazione e il vincolo FK.
      */
     public void assertAssignable(Integer coachId) {
         if (coachId == null) {

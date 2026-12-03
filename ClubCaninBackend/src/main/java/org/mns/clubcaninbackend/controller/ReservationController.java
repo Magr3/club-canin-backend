@@ -30,7 +30,7 @@ public class ReservationController {
         this.reservationService = reservationService;
     }
 
-    /** Il Member autenticato. Un account non-Member (Coach/Admin) non prenota: 403. */
+    /** Socio loggato. Coach e admin non prenotano -> 403. */
     private Member currentMember(AppUserDetails principal) {
         AppUser appUser = principal.getAppUser();
         if (!(appUser instanceof Member member)) {
@@ -39,28 +39,21 @@ public class ReservationController {
         return member;
     }
 
-    /** Le sole prenotazioni del proprietario (dal token), tutti gli stati, con course e dog. */
+    /** Tutte le prenotazioni del socio loggato. */
     @GetMapping("/reservation")
     @JsonView(ReservationView.class)
     public List<Reservation> getMyReservations(@AuthenticationPrincipal AppUserDetails principal) {
         return reservationService.findOwnReservations(currentMember(principal));
     }
 
-    /**
-     * Il feed «prossime prenotazioni» del dashboard (07a): solo le proprie, future e CONFIRMED,
-     * ordinate per data/ora. La {@code Detail} espone anche il coach del corso (firstName/lastName),
-     * necessario alla card dashboard e assente dalla view base.
-     */
+    /** Prossime prenotazioni CONFIRMED del socio, per la dashboard. La vista Detail include anche il nome del coach. */
     @GetMapping("/reservation/upcoming")
     @JsonView(ReservationView.Detail.class)
     public List<Reservation> getUpcomingReservations(@AuthenticationPrincipal AppUserDetails principal) {
         return reservationService.findUpcomingReservations(currentMember(principal));
     }
 
-    /**
-     * Legge una singola prenotazione: consentita solo al proprietario (dal token). Anti-IDOR:
-     * 403 se non e del chiamante, 404 se non esiste.
-     */
+    /** Una prenotazione: 403 se non è del socio loggato, 404 se non esiste. */
     @GetMapping("/reservation/{courseId}/{dogId}")
     @JsonView(ReservationView.Detail.class)
     public Reservation getReservation(@PathVariable int courseId, @PathVariable int dogId,
@@ -68,11 +61,7 @@ public class ReservationController {
         return reservationService.findOwnReservation(courseId, dogId, currentMember(principal));
     }
 
-    /**
-     * Prenota un proprio cane a una seance. Proprietario dal token; corpo = seance + cane (id).
-     * La regola di accettazione a 8 casi e nel componente metier {@link ReservationService}
-     * ({@code BookingPolicy}): ogni rifiuto risponde con lo status e il messaggio specifici.
-     */
+    /** Prenota una séance per un proprio cane. Le regole di accettazione sono in ReservationService / BookingPolicy. */
     @PostMapping("/reservation")
     @JsonView(ReservationView.class)
     public ResponseEntity<Reservation> createReservation(@RequestBody @Valid BookingRequest request,
@@ -83,12 +72,9 @@ public class ReservationController {
     }
 
     /**
-     * Annulla una propria prenotazione: transizione a {@code CANCELLED} (verbo di dominio, non
-     * DELETE fisica — la riga resta come traccia del fatto). Proprietario dal token (anti-IDOR):
-     * 403 se la prenotazione non e del chiamante, 404 se non esiste. Idempotente (no-op 204 su
-     * una gia annullata). Annullare libera un posto (i posti occupati contano solo le CONFIRMED).
-     * Scrittura di gestione: gateata da {@code @IsActiveMember} (un suspendu non annulla — la cascata
-     * del ticket 15 gli ha gia liberato le prenotazioni non consumate alla sospensione).
+     * Annulla una prenotazione: passa a CANCELLED, la riga non si cancella.
+     * 403 se non è del socio, 404 se non esiste. Se è già annullata non fa niente (204).
+     * Un socio sospeso non può annullare: le sue prenotazioni sono già state annullate alla sospensione.
      */
     @PostMapping("/reservation/{courseId}/{dogId}/cancel")
     @IsActiveMember

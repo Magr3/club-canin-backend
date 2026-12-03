@@ -10,16 +10,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.stream.Collectors;
 
 /**
- * Mappa un fallimento di bean-validation su {@code @RequestBody} ({@link MethodArgumentNotValidException})
- * in un <b>400</b> con un {@link ApiError}, coerente con gli altri handler ({@code BookingExceptionHandler},
- * {@code CoachLifecycleExceptionHandler}, ...).
- *
- * <p>Oltre a dare un contratto d'errore esplicito, risolvere qui l'eccezione <b>evita del tutto</b> il
- * percorso rotto del bug 40: senza handler la validazione risolveva a 400 via {@code sendError}, che
- * innescava un ERROR dispatch verso {@code /error} dove — saltato dal {@code JwtFilter} — il
- * {@code SecurityContext} era vuoto e l'{@code authenticationEntryPoint} sovrascriveva il 400 con un 401.
- * Gestita nel DispatcherServlet, la risposta 400 non passa mai da {@code /error}. La difesa per costruzione
- * della classe intera ({@code /error} {@code permitAll}) vive in {@code SecurityConfig}.</p>
+ * Errore di validazione sul body -> 400 con ApiError.
+ * Gestirlo qui evita anche un bug: senza handler la richiesta passava da /error, dove il JwtFilter non gira,
+ * e il 400 diventava un 401.
  */
 @RestControllerAdvice
 public class ValidationExceptionHandler {
